@@ -206,7 +206,7 @@ public class ObdService extends Service {
                     sim = null;
                     String addr = Prefs.device(this);
                     if (addr.isEmpty()) throw new IOException("Kein Adapter ausgewählt");
-                    transport = new BtTransport(this, addr);
+                    transport = Prefs.le(this) ? new BleTransport(this, addr) : new BtTransport(this, addr);
                 }
                 transport.open();
                 Elm elm = new Elm(transport);

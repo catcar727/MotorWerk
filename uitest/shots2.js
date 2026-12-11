@@ -1,0 +1,22 @@
+const { chromium } = require('/opt/node22/lib/node_modules/playwright');
+const path = require('path');
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2});
+  await ctx.addInitScript({path: path.join(__dirname, 'mock.js')});
+  await ctx.route('https://**', r => r.abort());
+  const p = await ctx.newPage(); const errs = [];
+  p.on('pageerror', e => errs.push(String(e)));
+  const out = n => path.join(__dirname, 'out', n + '.png');
+  await p.goto('file://' + path.resolve(__dirname, '../app/src/main/assets/index.html'));
+  await p.waitForTimeout(2100); await p.click('#newsClose'); await p.waitForTimeout(300);
+  await p.click('#setup [data-a="dev"]'); await p.waitForTimeout(300);
+  await p.evaluate(() => document.querySelector('#sheet .sheet-in').scrollTo(0, 9999)); await p.screenshot({path: out('20_pick')});
+  await p.click('[data-lescan]'); await p.waitForTimeout(600); await p.screenshot({path: out('21_le')});
+  await p.click('[data-letest]'); await p.waitForTimeout(900); await p.screenshot({path: out('22_test')});
+  await p.click('#sheetClose'); await p.click('#nav [data-v="set"]'); await p.click('[data-act="aa"]'); await p.waitForTimeout(300); await p.screenshot({path: out('23_aa')});
+  await p.click('#sheetClose');
+  await p.evaluate(() => { updInfo = {tag: '1.2', url: 'x', size: 2300000, sha: '', notes: 'Testnotiz', date: '2026-12-12'}; openUpd(); }); await p.waitForTimeout(300); await p.screenshot({path: out('24_upd')});
+  console.log('errors:', JSON.stringify(errs));
+  await b.close();
+})();

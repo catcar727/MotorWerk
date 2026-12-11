@@ -55,6 +55,7 @@ public final class Prefs {
 
     public static String device(Context c) { return sp(c).getString("dev", ""); }
     public static String deviceName(Context c) { return sp(c).getString("devName", ""); }
+    public static boolean le(Context c) { return "le".equals(sp(c).getString("devType", "spp")); }
     public static boolean demo(Context c) { return sp(c).getBoolean("demo", false); }
 
     private Prefs() {}

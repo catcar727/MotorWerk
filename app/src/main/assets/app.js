@@ -28,7 +28,7 @@ const COLORS = ['#e8b04b', '#e5674f', '#e58a4f', '#d9d04e', '#7cc08a', '#4fc3b0'
 function saveCfg() { N && N.setCfg(JSON.stringify(cfg)); document.documentElement.style.setProperty('--acc', cfg.accent); }
 function loadCat() { cat = J(() => N.catalog(), []); catById = {}; cat.forEach(p => catById[p.id] = p); }
 function loadState() { st = J(() => N.state(), {s: 0, msg: ''}); }
-const perms = () => J(() => N.perms(), {bt: true, loc: true, notif: true, bg: true});
+const perms = () => J(() => N.perms(), {bt: true, scan: true, loc: true, notif: true, bg: true});
 
 /* ---------- Otto ---------- */
 const TIPS = [
@@ -94,7 +94,7 @@ function renderSetup() {
   let h = '<div class="steps">';
   if (!st.demo) {
     h += `<div class="step ${p.bt && p.loc ? 'done' : ''}"><div class="no">1</div><div class="l">Berechtigungen<small>Bluetooth für den Adapter, Standort für die Route, Mitteilungen für Warnungen</small></div>${p.bt && p.loc && p.notif ? '' : '<button class="btn" data-a="perm">Erlauben</button>'}</div>`;
-    h += `<div class="step ${hasDev ? 'done' : ''}"><div class="no">2</div><div class="l">${hasDev ? esc(st.devName) : 'Adapter wählen'}<small>${hasDev ? 'Dein OBD-Adapter' : 'Adapter vorher in den Bluetooth-Einstellungen koppeln (beim OBDLink MX+ die Taste am Adapter drücken)'}</small></div><button class="btn" data-a="dev">${hasDev ? 'Ändern' : 'Wählen'}</button></div>`;
+    h += `<div class="step ${hasDev ? 'done' : ''}"><div class="no">2</div><div class="l">${hasDev ? esc(st.devName) : 'Adapter wählen'}<small>${hasDev ? 'Dein OBD-Adapter' + (st.le ? ' · Bluetooth LE' : '') : 'Adapter vorher in den Bluetooth-Einstellungen koppeln (beim OBDLink MX+ die Taste am Adapter drücken)'}</small></div><button class="btn" data-a="dev">${hasDev ? 'Ändern' : 'Wählen'}</button></div>`;
     h += `<div class="step"><div class="no">3</div><div class="l">Verbinden<small>Adapter einstecken, Zündung an</small></div><button class="btn solid" data-a="con">Verbinden</button></div>`;
     h += `<div class="step"><div class="no">·</div><div class="l">Erst einmal ausprobieren?<small>Der Demo-Modus zeigt alles mit einem gedachten Auto</small></div><button class="btn" data-a="demo">Demo</button></div>`;
   } else {
@@ -120,8 +120,32 @@ function pickDevice() {
   let h = '<p>Gekoppelte Bluetooth-Geräte. Fehlt dein Adapter, kopple ihn zuerst in den Bluetooth-Einstellungen.</p>';
   h += devs.map(d => `<div class="set"><div class="l">${esc(d.n)}<small>${esc(d.a)}</small></div><button class="btn ${d.a === st.dev ? 'solid' : ''}" data-dev="${esc(d.a)}" data-n="${esc(d.n)}">${d.a === st.dev ? 'Gewählt' : 'Wählen'}</button></div>`).join('') || '<div class="empty">Kein gekoppeltes Gerät gefunden.</div>';
   h += '<button class="btn wide" data-bt="1">Bluetooth-Einstellungen öffnen</button>';
+  h += '<div class="sec"><h2>Bluetooth LE</h2><p>Manche Adapter werden nicht gekoppelt, sondern direkt per Bluetooth LE gefunden. Hier kannst du sie suchen und testen.</p><button class="btn wide" data-lescan="1" style="margin-top:0">LE-Adapter suchen</button></div>';
   openSheet('Adapter wählen', h);
 }
+let leTimer = null;
+function leSheet() {
+  if (!perms().scan || !perms().bt) { N.requestPerms(); return toast('Bitte zuerst Bluetooth erlauben'); }
+  if (!N.bleScan()) return toast('Suche nicht möglich – ist Bluetooth an?');
+  openSheet('LE-Adapter suchen', '<div id="leList"><div class="empty">Suche läuft …</div></div>');
+  clearInterval(leTimer);
+  const draw = () => {
+    const box = $('#leList'); if (!box || $('#sheet').hidden) return clearInterval(leTimer);
+    const f = J(() => N.bleFound(), {run: false, list: []});
+    const list = f.list.filter(d => d.n).sort((a, b) => b.r - a.r), anon = f.list.length - list.length;
+    box.innerHTML = '<p>' + (f.run ? 'Suche läuft … Adapter einstecken, Zündung an.' : 'Suche beendet.') + '</p>' +
+      (list.map(d => `<div class="set"><div class="l">${esc(d.n)}<small>${esc(d.a)} · Signal ${d.r} dBm</small></div><button class="btn small" data-letest="${esc(d.a)}" data-n="${esc(d.n)}">Testen</button><button class="btn small ${st.dev === d.a ? 'solid' : ''}" data-le="${esc(d.a)}" data-n="${esc(d.n)}">Wählen</button></div>`).join('') || (f.run ? '' : '<div class="empty">Kein benanntes Gerät gefunden.</div>')) +
+      (anon ? `<p class="hint">${anon} weitere Geräte ohne Namen ausgeblendet.</p>` : '') +
+      (f.run ? '' : '<button class="btn wide" data-lescan="1">Erneut suchen</button>');
+    if (!f.run) clearInterval(leTimer);
+  };
+  draw(); leTimer = setInterval(draw, 1000);
+}
+let leReport = '';
+window.onBleTest = (verdict, report) => {
+  leReport = report;
+  openSheet('Adapter-Test', `<p><b>${esc(verdict)}</b></p><pre class="rep">${esc(report)}</pre><button class="btn solid wide" data-share="1">Ergebnis teilen</button>`);
+};
 function pickCarBt() {
   const devs = J(() => N.devices(), []).filter(d => d.a !== st.dev);
   let h = '<p>Wähle das Bluetooth deines Autos (Freisprechanlage). Sobald sich das Handy damit verbindet, startet MotorWerk von selbst – auch ohne Android Auto.</p>';
@@ -214,6 +238,10 @@ $('#sheet').addEventListener('click', e => {
   if (d.dev !== undefined) { N.setDevice(d.dev, d.n); loadState(); closeSheet(); renderHero(); renderSetup(); if (view === 'set') renderSettings(); toast(d.n + ' gewählt'); }
   if (d.car !== undefined) { N.setCarBt(d.car, d.n); loadState(); closeSheet(); renderSettings(); if (d.car && !perms().bg) toast('Tipp: Standort „Immer zulassen“ für die Route'); }
   if (d.bt) N.btSettings();
+  if (d.lescan) leSheet();
+  if (d.le !== undefined) { clearInterval(leTimer); N.setDeviceLe(d.le, d.n); loadState(); closeSheet(); renderHero(); renderSetup(); if (view === 'set') renderSettings(); toast(d.n + ' gewählt'); }
+  if (d.letest !== undefined) { clearInterval(leTimer); N.bleTest(d.letest, d.n); openSheet('Adapter-Test', '<div class="empty">Test läuft … das dauert bis zu 30 Sekunden.<br>Adapter eingesteckt lassen, Zündung an.</div>'); }
+  if (d.share) N.share('MotorWerk Adapter-Test', leReport);
   if (d.ts) { cfg.tiles[+d.i].s = d.ts; saveCfg(); renderGauges(); tileSheet(+d.i); }
   if (d.tm !== undefined) {
     const i = +d.i, m = +d.tm;
@@ -442,14 +470,14 @@ function renderSettings() {
   const p = perms(), ov = N ? N.canOverlay() : false;
   let h = '';
   h += '<div class="sec-t">Verbindung</div>';
-  h += row('Adapter', st.devName ? esc(st.devName) : 'Noch keiner gewählt', '<button class="btn" data-act="dev">Wählen</button>');
+  h += row('Adapter', st.devName ? esc(st.devName) + (st.le ? ' · Bluetooth LE' : '') : 'Noch keiner gewählt', '<button class="btn" data-act="dev">Wählen</button>');
   h += row('Beim Öffnen verbinden', 'Verbindet sich von selbst, wenn du die App öffnest', sw('autoConnect', ui.autoConnect));
   h += row('Autostart über Auto-Bluetooth', st.carBtName ? 'Startet, wenn sich das Handy mit „' + esc(st.carBtName) + '“ verbindet' : 'Aus – verbindet beim Öffnen der App und beim Start von Android Auto', '<button class="btn" data-act="carBt">Wählen</button>');
   h += row('Demo-Modus', 'Gedachtes Auto statt Adapter – zum Ausprobieren', sw('demo', !!st.demo));
   h += row('Bildschirm anlassen', 'Solange die Live-Seite offen und der Adapter verbunden ist', sw('keepOn', ui.keepOn));
   h += '<div class="sec-t">Android Auto</div>';
   h += row('Anzeigen pro Seite', 'Weitere Anzeigen kommen auf die nächste Seite', '<div class="chips">' + [2, 3, 4, 6].map(n => `<button class="chip ${cfg.perPage === n ? 'on' : ''}" data-pp="${n}">${n}</button>`).join('') + '</div>');
-  h += row('MotorWerk im Auto einrichten', 'Einmalig: Entwicklermodus und „Unbekannte Quellen“', '<button class="btn" data-act="aa">Anleitung</button>');
+  h += row('MotorWerk im Auto einrichten', 'Warum die App im Auto fehlen kann und wie sie erscheint', '<button class="btn" data-act="aa">Anleitung</button>');
   h += '<div class="sec-t">Farbe</div>';
   h += '<div class="set"><div class="colors">' + COLORS.map(c => `<button style="background:${c}" class="${cfg.accent === c ? 'on' : ''}" data-col="${c}" aria-label="Farbe"></button>`).join('') + '</div></div>';
   h += '<div class="sec-t">Fahrten &amp; Warnungen</div>';
@@ -499,7 +527,7 @@ $('#settings').addEventListener('click', e => {
     case 'priv': return openSheet('Datenschutz', PRIVACY);
   }
 });
-const AA_HELP = '<p>Android Auto zeigt selbst gebaute Apps erst, wenn du es einmalig erlaubst:</p><ol class="how"><li>Am Handy: Einstellungen › Verbundene Geräte › Android Auto öffnen.</li><li>Ganz unten etwa zehnmal schnell auf „Version“ tippen, bis der Entwicklermodus aktiv ist.</li><li>Oben rechts ⋮ › Entwicklereinstellungen › „Unbekannte Quellen“ anhaken.</li><li>Handy neu mit dem Auto verbinden. MotorWerk steht dann in der App-Übersicht von Android Auto (ggf. unter „Startbildschirm anpassen“ einblenden).</li></ol><p>Im Auto: Ein Tipp auf den Bildschirm oder auf den Pfeil wechselt die Seite, das Warndreieck zeigt die Fehlercodes. Welche Anzeigen erscheinen, legst du hier unter Live › Anzeigen bearbeiten fest.</p><p class="hint">MotorWerk meldet sich bei Android Auto als Navigations-App an, weil nur diese frei zeichnen dürfen. Solange MotorWerk im Vordergrund ist, läuft die Zielführung von Google Maps im Hintergrund weiter.</p>';
+const AA_HELP = '<p>Android Auto zeigt MotorWerk nur, wenn Android die App als „aus Google Play installiert“ führt. Der Schalter „Unbekannte Quellen“ in den Entwicklereinstellungen von Android Auto reicht für diese Art App nicht.</p><ol class="how"><li>Installiere MotorWerk mit einem Installer, der diese Markierung setzt (z. B. UnknownAuto zusammen mit Shizuku). Deine Daten bleiben dabei erhalten.</li><li>Android Auto › „Startbildschirm anpassen“ öffnen und MotorWerk anhaken.</li><li>Handy neu mit dem Auto verbinden.</li></ol><p><b>Updates:</b> Wähle im Update-Fenster „Nur herunterladen“ und installiere die Datei aus dem Ordner Downloads wieder mit demselben Installer. „Jetzt installieren“ würde die Markierung entfernen.</p><p>Im Auto: Ein Tipp auf den Bildschirm oder auf den Pfeil wechselt die Seite, das Warndreieck zeigt die Fehlercodes. Welche Anzeigen erscheinen, legst du unter Live › Anzeigen bearbeiten fest.</p><p class="hint">MotorWerk meldet sich bei Android Auto als Navigations-App an, weil nur diese frei zeichnen dürfen.</p>';
 const PRIVACY = '<div class="ds"><h4>Kurz gesagt</h4><ul><li>Kein Konto, keine Werbung, kein Tracking.</li><li>Motordaten, Fehlercodes und Fahrten bleiben auf deinem Handy.</li></ul><h4>Was ins Internet geht</h4><ul><li>Update-Prüfung: eine Abfrage bei GitHub (' + UPD_REPO + ').</li><li>Kartenhintergrund einer Fahrt: Kartenkacheln von OpenStreetMap für den Ausschnitt der Route.</li><li>Feedback und CSV-Export nur, wenn du sie selbst über das Teilen-Menü verschickst.</li></ul><h4>Berechtigungen</h4><ul><li>Bluetooth: Verbindung zum Adapter.</li><li>Standort: Route der Fahrten.</li><li>Mitteilungen: Warnungen und Fehlercodes.</li><li>Über anderen Apps einblenden (optional): Neustart nach Updates.</li></ul></div>';
 
 /* ---------- Einführung & Neuigkeiten (Vollbild beim Öffnen) ---------- */
@@ -518,7 +546,7 @@ const INTRO = [
   {art: 'logo', t: 'Willkommen bei MotorWerk', p: 'MotorWerk zeigt dir live, was dein Motor gerade tut – am Handy und auf dem Bildschirm von Android Auto. Dazu Fehlercodes, Fahrten und eine Karte aller Signale deines Autos.'},
   {art: 'plug', t: 'Adapter einstecken, fertig', p: 'Du brauchst einen Bluetooth-OBD-Adapter wie den OBDLink MX+. Einmal in den Bluetooth-Einstellungen koppeln, hier auswählen – danach verbindet sich MotorWerk von selbst.'},
   {art: 'gauges', t: 'Deine Anzeigen', p: 'Tempo, Drehzahl, Kühlmittel, Verbrauch, Bordspannung und viele mehr. Du bestimmst Auswahl, Reihenfolge, Stil und Farbe. Tipp auf eine Anzeige, um sie zu ändern.'},
-  {art: 'car', t: 'Auf dem Autodisplay', p: 'Dieselben Anzeigen laufen in Android Auto. Ein Tipp wechselt die Seite. Einmalig musst du in Android Auto „Unbekannte Quellen“ erlauben – die Anleitung steht in den Einstellungen.'},
+  {art: 'car', t: 'Auf dem Autodisplay', p: 'Dieselben Anzeigen laufen in Android Auto. Ein Tipp wechselt die Seite. Damit Android Auto die App zeigt, muss sie auf besondere Weise installiert sein – die Anleitung steht in den Einstellungen.'},
   {art: 'codes', t: 'Fehlercodes mit Klartext', p: 'Gespeicherte und vorläufige Codes samt Bedeutung, Freeze-Frame und Bereitschaftsmonitoren. Beim Verbinden prüft MotorWerk selbst und meldet sich bei einem neuen Code.'},
   {art: 'trip', t: 'Jede Fahrt, von selbst', p: 'Läuft der Motor, wird aufgezeichnet: Route, Tempo, Drehzahl, Verbrauch, starkes Bremsen. Alles bleibt auf deinem Handy und lässt sich als CSV teilen.'},
   {art: 'map', t: 'Die Signalkarte', p: 'Der Scan testet alle genormten Signale einzeln. Jeder Punkt ist ein Signal: grün antwortet, grau nicht. Was antwortet, wird mit einem Tipp zur Anzeige.'},
@@ -526,6 +554,8 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. Neue Versionen findet MotorWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.1', art: 'plug', t: 'Bluetooth LE und Adapter-Test', p: 'MotorWerk findet jetzt auch Adapter, die per Bluetooth LE verbunden werden. Der neue Adapter-Test zeigt in einer halben Minute, ob ein Adapter die Standardbefehle versteht. Unter Adapter wählen › LE-Adapter suchen.'},
+  {v: '1.1', art: 'car', t: 'Updates fürs Auto', p: 'Im Update-Fenster gibt es „Nur herunterladen“. So bleibt MotorWerk nach einem Update in Android Auto sichtbar. Die Anleitung in den Einstellungen erklärt den Weg.'},
   {v: '1.0', art: 'logo', t: 'MotorWerk ist da', p: 'Live-Anzeigen am Handy und in Android Auto, Fehlercodes mit Klartext, automatische Fahrten mit Route und die Signalkarte. Mit Demo-Modus zum Ausprobieren ohne Adapter.'}
 ];
 const vNum = v => String(v || '0').split('.').reduce((a, x, i) => a + (+x || 0) / Math.pow(100, i), 0);
@@ -567,7 +597,7 @@ window.onPerms = () => { loadState(); renderHero(); renderSetup(); if (view === 
 const FB = {
   type: ['Lob', 'Fehler', 'Idee / Wunsch', 'Frage'],
   area: ['Verbindung', 'Live-Anzeigen', 'Android Auto', 'Fehlercodes', 'Fahrten', 'Signalkarte', 'Otto', 'Updates', 'Design', 'Sonstiges'],
-  quick: ['Adapter verbindet nicht', 'Verbindung bricht ab', 'Werte fehlen oder stimmen nicht', 'Android Auto zeigt die App nicht', 'Anzeige im Auto ruckelt', 'Fahrt wurde nicht aufgezeichnet', 'Route fehlt', 'Fehlercode ohne Beschreibung', 'Update klappt nicht', 'Gefällt mir sehr']
+  quick: ['Adapter verbindet nicht', 'LE-Adapter wird nicht gefunden', 'Verbindung bricht ab', 'Werte fehlen oder stimmen nicht', 'Android Auto zeigt die App nicht', 'Anzeige im Auto ruckelt', 'Fahrt wurde nicht aufgezeichnet', 'Route fehlt', 'Fehlercode ohne Beschreibung', 'Update klappt nicht', 'Gefällt mir sehr']
 };
 const fbSel = {type: 'Lob', area: new Set(), quick: new Set(), rate: 0};
 function fbRender() {
@@ -634,7 +664,7 @@ function openUpd() {
   $('#updTitle').textContent = 'Update auf ' + u.tag + ' verfügbar';
   $('#updSub').textContent = 'Installiert: ' + VER + (u.size ? ' · ' + (u.size / 1048576).toFixed(2).replace('.', ',') + ' MB' : '') + (u.date ? ' · ' + new Date(u.date).toLocaleDateString('de-DE') : '');
   $('#updNotes').textContent = String(u.notes).replace(/[#*`]/g, '').trim() || 'Neue Version von MotorWerk.';
-  $('#updBar').hidden = true; $('#updState').textContent = ''; $('#updGo').disabled = false; $('#updGo').textContent = 'Jetzt installieren';
+  $('#updBar').hidden = true; $('#updState').textContent = ''; $('#updGo').disabled = false; $('#updDl').disabled = false; $('#updGo').textContent = 'Jetzt installieren';
   $('#updRelaunch').hidden = !N || N.canOverlay();
   $('#upd').hidden = false;
 }
@@ -656,7 +686,14 @@ window.onUpdProgress = pc => {
   if (pc > 100) { $('#updFill').style.width = '100%'; $('#updGo').textContent = 'Installation läuft …'; $('#updState').textContent = 'Android fragt gleich nach der Bestätigung. Danach startet MotorWerk neu.'; return; }
   $('#updFill').style.width = pc + '%'; $('#updState').textContent = pc + ' %';
 };
-window.onUpdError = m => { $('#updGo').disabled = false; $('#updGo').textContent = 'Erneut versuchen'; $('#updState').textContent = 'Fehler: ' + m; };
+$('#updDl').addEventListener('click', () => {
+  if (!updInfo || !N) return;
+  $('#updGo').disabled = true; $('#updDl').disabled = true;
+  $('#updBar').hidden = false; $('#updFill').style.width = '0';
+  N.downloadUpdate(updInfo.url, updInfo.size, updInfo.sha, 'motorwerk-' + updInfo.tag + '-release.apk');
+});
+window.onUpdSaved = name => { $('#updGo').disabled = false; $('#updDl').disabled = false; $('#updFill').style.width = '100%'; $('#updState').textContent = 'Gespeichert unter Downloads: ' + name + '. Jetzt mit deinem Installer einspielen.'; };
+window.onUpdError = m => { $('#updDl').disabled = false; $('#updGo').disabled = false; $('#updGo').textContent = 'Erneut versuchen'; $('#updState').textContent = 'Fehler: ' + m; };
 function resumePendingUpdate() {
   const p = LS.get('pendingUpd', null); if (!p) return false;
   LS.set('pendingUpd', null);

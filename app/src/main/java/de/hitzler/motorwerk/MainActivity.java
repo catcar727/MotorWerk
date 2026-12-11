@@ -40,6 +40,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -151,6 +152,12 @@ public class MainActivity extends Activity {
 
     private boolean has(String p) { return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
 
+    private boolean scanOk() { return Build.VERSION.SDK_INT >= 31 ? has(Manifest.permission.BLUETOOTH_SCAN) : has(Manifest.permission.ACCESS_FINE_LOCATION); }
+
+    private final java.util.Map<String, JSONObject> found = new java.util.concurrent.ConcurrentHashMap<>();
+    private android.bluetooth.le.ScanCallback scanCb;
+    private volatile boolean scanning = false;
+
     private boolean btOk() { return Build.VERSION.SDK_INT < 31 || has(Manifest.permission.BLUETOOTH_CONNECT); }
 
     // ------------------------------------------------------------------ Bridge
@@ -172,6 +179,7 @@ public class MainActivity extends Activity {
             JSONObject o = new JSONObject();
             try {
                 o.put("bt", btOk());
+                o.put("scan", scanOk());
                 o.put("loc", has(Manifest.permission.ACCESS_FINE_LOCATION));
                 o.put("bg", Build.VERSION.SDK_INT < 29 || has(Manifest.permission.ACCESS_BACKGROUND_LOCATION));
                 o.put("notif", Build.VERSION.SDK_INT < 33 || has(Manifest.permission.POST_NOTIFICATIONS));
@@ -182,6 +190,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void requestPerms() {
             List<String> l = new ArrayList<>();
             if (Build.VERSION.SDK_INT >= 31 && !has(Manifest.permission.BLUETOOTH_CONNECT)) l.add(Manifest.permission.BLUETOOTH_CONNECT);
+            if (Build.VERSION.SDK_INT >= 31 && !has(Manifest.permission.BLUETOOTH_SCAN)) l.add(Manifest.permission.BLUETOOTH_SCAN);
             if (!has(Manifest.permission.ACCESS_FINE_LOCATION)) l.add(Manifest.permission.ACCESS_FINE_LOCATION);
             if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)) l.add(Manifest.permission.POST_NOTIFICATIONS);
             if (!l.isEmpty()) h.post(() -> requestPermissions(l.toArray(new String[0]), 12));
@@ -220,7 +229,116 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface public void setDevice(String addr, String name) {
-            Prefs.sp(MainActivity.this).edit().putString("dev", addr).putString("devName", name).apply();
+            Prefs.sp(MainActivity.this).edit().putString("dev", addr).putString("devName", name).putString("devType", "spp").apply();
+        }
+
+        @JavascriptInterface public void setDeviceLe(String addr, String name) {
+            Prefs.sp(MainActivity.this).edit().putString("dev", addr).putString("devName", name).putString("devType", "le").apply();
+        }
+
+        /** Sucht 10 s nach Bluetooth-LE-Geräten; Ergebnis über bleFound(). */
+        @SuppressLint("MissingPermission")
+        @JavascriptInterface public boolean bleScan() {
+            try {
+                if (!btOk() || !scanOk()) return false;
+                BluetoothManager bm = getSystemService(BluetoothManager.class);
+                BluetoothAdapter ad = bm == null ? null : bm.getAdapter();
+                if (ad == null || !ad.isEnabled() || ad.getBluetoothLeScanner() == null) return false;
+                final android.bluetooth.le.BluetoothLeScanner sc = ad.getBluetoothLeScanner();
+                h.post(() -> {
+                    try {
+                        if (scanCb != null) sc.stopScan(scanCb);
+                        found.clear();
+                        scanCb = new android.bluetooth.le.ScanCallback() {
+                            @Override public void onScanResult(int type, android.bluetooth.le.ScanResult r) {
+                                try {
+                                    String n = r.getDevice().getName();
+                                    if (n == null && r.getScanRecord() != null) n = r.getScanRecord().getDeviceName();
+                                    JSONObject o = new JSONObject();
+                                    o.put("a", r.getDevice().getAddress()); o.put("n", n == null ? "" : n); o.put("r", r.getRssi());
+                                    found.put(r.getDevice().getAddress(), o);
+                                } catch (Exception ignored) {}
+                            }
+                        };
+                        scanning = true;
+                        sc.startScan(null, new android.bluetooth.le.ScanSettings.Builder().setScanMode(android.bluetooth.le.ScanSettings.SCAN_MODE_LOW_LATENCY).build(), scanCb);
+                        h.postDelayed(() -> { try { if (scanCb != null) sc.stopScan(scanCb); } catch (Exception ignored) {} scanCb = null; scanning = false; }, 10000);
+                    } catch (Exception e) { scanning = false; }
+                });
+                return true;
+            } catch (Exception e) { return false; }
+        }
+
+        @JavascriptInterface public String bleFound() {
+            JSONObject o = new JSONObject();
+            try { o.put("run", scanning); JSONArray a = new JSONArray(); for (JSONObject d : found.values()) a.put(d); o.put("list", a); } catch (Exception ignored) {}
+            return o.toString();
+        }
+
+        /** Adapter-Test: verbindet per Bluetooth LE, listet die Dienste und probiert die Standardbefehle. Ergebnis über onBleTest(). */
+        @JavascriptInterface public void bleTest(final String addr, final String name) {
+            new Thread(() -> {
+                StringBuilder rep = new StringBuilder("MotorWerk " + versionName() + " – Adapter-Test\nGerät: " + name + " (" + addr + ")\n\n");
+                String verdict;
+                if (ObdService.running()) ObdService.stop(MainActivity.this);
+                BleTransport t = new BleTransport(MainActivity.this, addr);
+                try {
+                    t.open();
+                    rep.append(t.info).append('\n');
+                    boolean elm = false;
+                    for (String cmd : new String[]{"ATZ", "ATI", "ATE0", "0100"}) {
+                        try {
+                            String r = t.exchange(cmd, cmd.equals("0100") ? 8000 : 3000).replace("\r", " ⏎ ").trim();
+                            rep.append(cmd).append(" → ").append(r.isEmpty() ? "(leer)" : r).append('\n');
+                            String u = r.toUpperCase();
+                            if (u.contains("ELM") || u.contains("STN") || u.contains("OK") || u.contains("41 00") || u.contains("4100")) elm = true;
+                        } catch (IOException e) { rep.append(cmd).append(" → ").append(e.getMessage()).append('\n'); }
+                    }
+                    verdict = elm ? "Der Adapter antwortet auf die Standardbefehle. Du kannst ihn wählen und verbinden."
+                            : "Der Adapter antwortet nicht auf die Standardbefehle. Mit MotorWerk lässt er sich so nicht nutzen.";
+                } catch (IOException e) {
+                    rep.append(t.info).append("\nFehler: ").append(e.getMessage()).append('\n');
+                    verdict = "Keine nutzbare Verbindung: " + e.getMessage();
+                } finally { t.close(); }
+                js("window.onBleTest&&onBleTest(" + q(verdict) + "," + q(rep.toString()) + ")");
+            }, "mw-bletest").start();
+        }
+
+        /** Lädt das Update nur herunter (Ordner Downloads), damit es mit einem anderen Installer eingespielt werden kann. */
+        @JavascriptInterface public void downloadUpdate(final String url, final long size, final String sha256, final String fileName) {
+            new Thread(() -> {
+                Uri item = null;
+                try {
+                    android.content.ContentValues cv = new android.content.ContentValues();
+                    cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+                    cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/vnd.android.package-archive");
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS);
+                        item = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                    }
+                    if (item == null) throw new Exception("Ordner Downloads nicht beschreibbar");
+                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setConnectTimeout(10000); c.setReadTimeout(30000);
+                    long total = c.getContentLengthLong(); if (total <= 0) total = size;
+                    long done = 0; int last = -1;
+                    MessageDigest md = MessageDigest.getInstance("SHA-256");
+                    try (InputStream in = c.getInputStream(); OutputStream out = getContentResolver().openOutputStream(item)) {
+                        byte[] buf = new byte[16384]; int n;
+                        while ((n = in.read(buf)) > 0) {
+                            out.write(buf, 0, n); md.update(buf, 0, n); done += n;
+                            if (total > 0) { int pc = (int) Math.min(100, done * 100 / total); if (pc != last) { last = pc; js("window.onUpdProgress&&onUpdProgress(" + pc + ")"); } }
+                        }
+                    }
+                    StringBuilder hex = new StringBuilder();
+                    for (byte b : md.digest()) hex.append(String.format("%02x", b));
+                    if (size > 0 && done != size) throw new Exception("Dateigröße stimmt nicht");
+                    if (sha256 != null && !sha256.isEmpty() && !sha256.equalsIgnoreCase(hex.toString())) throw new Exception("Prüfsumme stimmt nicht");
+                    js("window.onUpdSaved&&onUpdSaved(" + q(fileName) + ")");
+                } catch (Exception e) {
+                    try { if (item != null) getContentResolver().delete(item, null, null); } catch (Exception ignored) {}
+                    js("window.onUpdError&&onUpdError(" + q(String.valueOf(e.getMessage())) + ")");
+                }
+            }).start();
         }
 
         @JavascriptInterface public void setCarBt(String addr, String name) {
@@ -248,7 +366,7 @@ public class MainActivity extends Activity {
             try {
                 o.put("s", Hub.state); o.put("msg", Hub.msg); o.put("adapter", Hub.adapter); o.put("proto", Hub.protoName);
                 o.put("vin", Hub.vin); o.put("demo", Prefs.demo(MainActivity.this));
-                o.put("dev", Prefs.device(MainActivity.this)); o.put("devName", Prefs.deviceName(MainActivity.this));
+                o.put("dev", Prefs.device(MainActivity.this)); o.put("devName", Prefs.deviceName(MainActivity.this)); o.put("le", Prefs.le(MainActivity.this));
                 o.put("carBt", Prefs.sp(MainActivity.this).getString("carBt", "")); o.put("carBtName", Prefs.sp(MainActivity.this).getString("carBtName", ""));
                 o.put("nsup", Hub.supported == null ? 0 : Hub.supported.size());
                 Trips.Live t = Hub.trip;

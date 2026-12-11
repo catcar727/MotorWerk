@@ -2,9 +2,9 @@
 
 OBD-II-Livedaten am Handy und in Android Auto.
 
-- Adapter: Bluetooth Classic (OBDLink MX+, ELM327-kompatibel)
+- Adapter: Bluetooth Classic (OBDLink MX+, ELM327-kompatibel) und Bluetooth LE (ELM327-kompatibel)
 - Live-Anzeigen, Fehlercodes, Fahrtenaufzeichnung, Signalkarte, Demo-Modus
-- Android Auto: frei gezeichnete Anzeigen (Car App Library, Kategorie Navigation); für selbst installierte Apps in Android Auto einmalig Entwicklermodus > „Unbekannte Quellen“ aktivieren
+- Android Auto: frei gezeichnete Anzeigen (Car App Library, Kategorie Navigation); Android Auto zeigt die App nur, wenn sie als aus Google Play installiert geführt wird – „Unbekannte Quellen“ reicht für Car-App-Library-Apps nicht
 
 ## Aufbau
 - `app/src/main/assets` – Oberfläche (HTML/CSS/JS in einer WebView)

@@ -1,3 +1,8 @@
+MotorWerk 1.1
+- Bluetooth LE: Adapter suchen, wählen, Adapter-Test mit Bericht zum Teilen
+- Update: „Nur herunterladen“ in den Ordner Downloads
+- Android-Auto-Anleitung korrigiert (Play-Markierung statt „Unbekannte Quellen“)
+
 MotorWerk 1.0
 - Live-Anzeigen am Handy und in Android Auto (Bogen, Zeiger, Balken, Zahl)
 - OBD-II über Bluetooth Classic (OBDLink MX+, ELM327), Demo-Modus

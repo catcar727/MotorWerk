@@ -266,3 +266,4 @@ nav .badge{position:absolute;top:0;left:calc(50% + 22px);width:6px;height:6px;bo
 .hint{font-size:13px;font-weight:300;color:var(--mu);line-height:1.5;margin:10px 0}
 ol.how{padding-left:20px;margin:6px 0}
 ol.how li{font-weight:300;line-height:1.55;font-size:14.5px;color:var(--tx2);margin-bottom:8px}
+pre.rep{font:11.5px/1.5 ui-monospace,monospace;color:var(--tx2);white-space:pre-wrap;word-break:break-all;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:12px 0;margin:12px 0;max-height:46vh;overflow:auto}
