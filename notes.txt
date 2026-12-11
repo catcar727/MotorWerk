@@ -1,0 +1,6 @@
+MotorWerk 1.0
+- Live-Anzeigen am Handy und in Android Auto (Bogen, Zeiger, Balken, Zahl)
+- OBD-II über Bluetooth Classic (OBDLink MX+, ELM327), Demo-Modus
+- Fehlercodes mit Klartext, Freeze-Frame, Bereitschaftsmonitore, Löschen
+- Automatische Fahrten mit Route, Verlauf, CSV-Export
+- Signalkarte (Scan aller Modus-01-Signale)

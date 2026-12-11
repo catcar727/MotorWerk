@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>MotorWerk</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<!-- Start-Animation: Bogen zeichnet sich, Zeiger schwingt aus, Punkt leuchtet auf -->
+<div id="splash">
+  <svg class="splash-logo" viewBox="0 0 120 120" aria-hidden="true">
+    <path class="r" pathLength="100" d="M30.3 91.7A42 42 0 1 1 89.7 91.7"/>
+    <g class="n"><path d="M60 62L76.7 42"/><circle class="d" cx="76.7" cy="42" r="4.2"/></g>
+  </svg>
+  <div class="splash-name">MotorWerk<sup class="vlabel"></sup></div>
+</div>
+
+<header id="top">
+  <div class="brand">MotorWerk<sup class="vlabel"></sup></div>
+  <button class="ring-btn" id="conBtn" aria-label="Verbinden oder trennen"><svg viewBox="0 0 24 24"><path d="M12 4v7"/><path d="M7.2 7.2a7 7 0 1 0 9.6 0"/></svg></button>
+</header>
+
+<main>
+  <!-- ===== LIVE ===== -->
+  <section id="v-live" class="view active">
+    <div class="hero">
+      <svg id="otto" viewBox="0 0 120 120" aria-label="Otto">
+        <g class="body">
+          <path class="ring" d="M30.3 91.7A42 42 0 1 1 89.7 91.7"/>
+          <circle class="dot" cx="87" cy="29.8" r="5"/>
+          <ellipse class="eye" cx="46" cy="56" rx="4" ry="5"/><ellipse class="eye" cx="74" cy="56" rx="4" ry="5"/>
+          <path class="happy" d="M40 58q6-8 12 0M68 58q6-8 12 0"/>
+          <path class="lid" d="M41 57h10M69 57h10"/>
+          <path class="mouth" id="mouth" d="M51 74q9 6 18 0"/>
+          <text class="zz" x="96" y="22">z</text>
+        </g>
+      </svg>
+      <div><div class="say-t" id="sayT">—</div><div class="say-s" id="sayS"></div></div>
+    </div>
+    <div id="bubble"></div>
+    <div id="setup"></div>
+    <div id="gauges" class="gauges"></div>
+    <div class="live-foot" id="liveFoot"></div>
+  </section>
+
+  <!-- ===== FAHRTEN ===== -->
+  <section id="v-trips" class="view">
+    <div class="page-t">Fahrten</div>
+    <div class="stats" id="tripStats"></div>
+    <div id="tripNow"></div>
+    <div id="tripList"></div>
+  </section>
+
+  <!-- ===== FAHRZEUG ===== -->
+  <section id="v-car" class="view">
+    <div class="page-t">Fahrzeug</div>
+    <div class="chips row" id="carTabs">
+      <button class="chip on" data-t="codes">Fehlercodes</button>
+      <button class="chip" data-t="sig">Signale</button>
+      <button class="chip" data-t="info">Info</button>
+    </div>
+    <div id="carBody"></div>
+  </section>
+
+  <!-- ===== EINSTELLUNGEN ===== -->
+  <section id="v-set" class="view">
+    <div class="page-t">Einstellungen</div>
+    <div id="settings"></div>
+  </section>
+</main>
+
+<!-- Fahrt-Detail -->
+<div id="tripView" class="overlay" hidden>
+  <div class="tv-in">
+    <div class="news-top"><span class="muted" id="tvKicker">Fahrt</span><button class="ring-btn small" id="tvClose" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
+    <div class="tv-scroll" id="tvBody"></div>
+  </div>
+</div>
+
+<div id="sheet" class="sheet" hidden><div class="sheet-in"><div class="sheet-h"><b id="sheetTitle"></b><button class="ring-btn small" id="sheetClose" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div><div id="sheetBody"></div></div></div>
+<div id="toast"></div>
+
+<div id="upd" class="sheet" hidden><div class="sheet-in">
+  <div class="sheet-h"><b id="updTitle">Update verfügbar</b><button class="ring-btn small" id="updClose" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
+  <div class="muted" id="updSub" style="font-size:12.5px"></div>
+  <div id="updNotes" class="upd-notes"></div>
+  <div class="upd-bar" id="updBar" hidden><i id="updFill"></i></div>
+  <div class="muted" id="updState" style="font-size:12.5px;margin-top:8px"></div>
+  <button class="btn solid wide" id="updGo">Jetzt installieren</button>
+  <div class="upd-relaunch" id="updRelaunch" hidden>
+    <div><b>Danach automatisch neu starten?</b><small>Dafür einmalig „Über anderen Apps einblenden“ erlauben. Sonst erscheint nach dem Update eine Meldung zum Öffnen.</small></div>
+    <button class="btn" id="relaunchAllow">Erlauben</button>
+  </div>
+</div></div>
+
+<!-- Neuigkeiten / Einführung: Vollbild beim Öffnen -->
+<div id="news" class="overlay" hidden>
+  <div class="news-in">
+    <div class="news-top"><span class="muted" id="newsKicker">Willkommen</span><button class="ring-btn small" id="newsClose" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
+    <div class="news-track" id="newsTrack"></div>
+    <div class="news-bottom"><div class="news-dots" id="newsDots"></div><button class="btn solid" id="newsNext">Weiter</button></div>
+  </div>
+</div>
+
+<!-- Feedback -->
+<div id="fb" class="sheet" hidden><div class="sheet-in">
+  <div class="sheet-h"><b>Feedback</b><button class="ring-btn small" id="fbClose" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
+  <div class="fb-l">Worum geht es?</div>
+  <div class="chips" id="fbType"></div>
+  <div class="fb-l">Welcher Bereich?</div>
+  <div class="chips" id="fbArea"></div>
+  <div class="fb-l">Wie gefällt dir MotorWerk?</div>
+  <div class="rate" id="fbRate"></div>
+  <div class="fb-l">Schnellauswahl</div>
+  <div class="chips" id="fbQuick"></div>
+  <div class="fb-l">Deine Nachricht <span class="muted">(optional)</span></div>
+  <textarea id="fbText" rows="3" placeholder="Was ist dir aufgefallen?"></textarea>
+  <label class="set fb-dev"><div class="l">Geräteinfos anhängen<small id="fbDevInfo">App-Version, Android-Version, Gerät</small></div><span class="sw"><input type="checkbox" id="fbDev" checked><span></span></span></label>
+  <button class="btn solid wide" id="fbSend">Per Messenger teilen</button>
+</div></div>
+
+<nav id="nav">
+  <button data-v="live" class="on">Live</button>
+  <button data-v="trips">Fahrten</button>
+  <button data-v="car">Fahrzeug</button>
+  <button data-v="fb">Feedback</button>
+  <button data-v="set">Einstellungen</button>
+</nav>
+
+<script src="app.js"></script>
+</body>
+</html>

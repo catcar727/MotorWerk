@@ -1,0 +1,11 @@
+{
+ "app": "MotorWerk",
+ "package": "de.hitzler.motorwerk",
+ "version": "1.0",
+ "versionCode": 1000,
+ "url": "https://raw.githubusercontent.com/catcar727/MotorWerk/main/apk/motorwerk-1.0-release.apk",
+ "size": 2272373,
+ "sha256": "c4643b71bce4d2cc2f54b8ef3826216b11f266b5750ec10c1353de801455d563",
+ "date": "2026-12-11",
+ "notes": "Erste Version: Live-Anzeigen am Handy und in Android Auto, Fehlercodes mit Klartext, automatische Fahrten mit Route, Signalkarte, Demo-Modus."
+}

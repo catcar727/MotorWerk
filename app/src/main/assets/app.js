@@ -1,0 +1,720 @@
+/* MotorWerk – Aufbau wie WetterWerk / Tourwerk / MuskelWerk */
+'use strict';
+const N = window.N || null;
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const J = (f, d) => { try { return JSON.parse(f()); } catch (e) { return d; } };
+const VER = N ? N.version() : '1.0';
+const UPD_REPO = 'catcar727/MotorWerk';
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('mw_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('mw_' + k, JSON.stringify(v)); } catch (e) {} }
+};
+const ui = Object.assign({autoUpdate: true, keepOn: true, autoConnect: true}, LS.get('ui', {}));
+const saveUi = () => LS.set('ui', ui);
+const firstRun = !LS.get('newsSeen', null);
+let toastT;
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), 2600); }
+window.toast = toast;
+$$('.vlabel').forEach(e => e.textContent = VER);
+const de = (v, d) => v == null || isNaN(v) ? '–' : Number(v).toLocaleString('de-DE', {minimumFractionDigits: d || 0, maximumFractionDigits: d || 0});
+const dur = s => s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min' : Math.max(1, Math.round(s / 60)) + ' min';
+
+/* ---------- Zustand ---------- */
+let cfg = J(() => N.cfg(), {tiles: [], accent: '#e8b04b', perPage: 4, alerts: true, autoDtc: true, autoTrip: true});
+let cat = [], catById = {}, st = {s: 0, msg: ''}, live = {};
+const STYLES = [['bogen', 'Bogen'], ['zeiger', 'Zeiger'], ['balken', 'Balken'], ['zahl', 'Zahl']];
+const COLORS = ['#e8b04b', '#e5674f', '#e58a4f', '#d9d04e', '#7cc08a', '#4fc3b0', '#5aa9e6', '#7d8cf0', '#b584e8', '#e87fb4', '#ffffff'];
+function saveCfg() { N && N.setCfg(JSON.stringify(cfg)); document.documentElement.style.setProperty('--acc', cfg.accent); }
+function loadCat() { cat = J(() => N.catalog(), []); catById = {}; cat.forEach(p => catById[p.id] = p); }
+function loadState() { st = J(() => N.state(), {s: 0, msg: ''}); }
+const perms = () => J(() => N.perms(), {bt: true, loc: true, notif: true, bg: true});
+
+/* ---------- Otto ---------- */
+const TIPS = [
+  'Tipp auf eine Anzeige, um Stil oder Reihenfolge zu ändern.',
+  'Die Anzeigen hier sind dieselben wie im Auto.',
+  'Im Auto wechselst du mit einem Tipp auf den Bildschirm die Seite.',
+  'Fahrten zeichne ich von selbst auf, sobald der Motor läuft.',
+  'Beim Verbinden schaue ich nach neuen Fehlercodes.',
+  'Unter Fahrzeug › Signale teste ich, was dein Auto wirklich antwortet.',
+  'Ohne Adapter? Der Demo-Modus zeigt dir alles mit einem gedachten Auto.',
+  'Wird das Kühlmittel zu heiß, melde ich mich.'
+];
+let lastS = -1;
+function renderHero() {
+  const o = $('#otto');
+  o.classList.remove('happy', 'sleepy');
+  const t = st.trip;
+  if (st.s === 2) {
+    o.classList.add('happy');
+    $('#sayT').textContent = t ? 'Fahrt läuft' : 'Verbunden';
+    $('#sayS').textContent = t ? de(t.dist, 1) + ' km · ' + dur(t.dur) + (t.kv ? ' · ' + de(t.kv, 1) + ' l/100' : '')
+      : (st.demo ? 'Demo-Fahrzeug' : (st.devName || 'Adapter')) + (st.proto ? ' · ' + st.proto.replace('AUTO, ', '') : '');
+    $('#mouth').setAttribute('d', 'M49 72q11 10 22 0');
+  } else if (st.s === 1) {
+    $('#sayT').textContent = 'Verbinde …';
+    $('#sayS').textContent = st.msg || '';
+    $('#mouth').setAttribute('d', 'M53 75q7 3 14 0');
+  } else if (st.s === 3) {
+    $('#sayT').textContent = 'Keine Verbindung';
+    $('#sayS').textContent = st.msg || '';
+    $('#mouth').setAttribute('d', 'M51 77q9-6 18 0');
+  } else {
+    o.classList.add('sleepy');
+    $('#sayT').textContent = 'Nicht verbunden';
+    $('#sayS').textContent = st.dev || st.demo ? 'Tipp oben rechts zum Verbinden.' : 'Wähle zuerst deinen Adapter.';
+    $('#mouth').setAttribute('d', 'M55 75h10');
+  }
+  $('#conBtn').classList.toggle('off', st.s === 0 || st.s === 3);
+  $('#conBtn').classList.toggle('live', st.s === 2);
+}
+$('#otto').addEventListener('click', () => {
+  const f = $('#otto'); f.classList.remove('poke'); void f.getBoundingClientRect(); f.classList.add('poke');
+  $('#bubble').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+});
+function connect() {
+  if (!N) return;
+  const p = perms();
+  if (!st.demo && !p.bt) { N.requestPerms(); return toast('Bitte Bluetooth erlauben'); }
+  if (!st.demo && !st.dev) return pickDevice();
+  N.connect(); st.s = 1; st.msg = ''; renderHero(); renderSetup();
+}
+$('#conBtn').addEventListener('click', () => {
+  if (!N) return;
+  if (st.s === 1 || st.s === 2) { N.disconnect(); toast('Getrennt'); } else connect();
+  setTimeout(tickState, 300);
+});
+
+/* ---------- Einrichtung auf der Live-Seite ---------- */
+function renderSetup() {
+  const p = perms();
+  if (st.s === 2 || st.s === 1) { $('#setup').innerHTML = ''; return; }
+  const hasDev = !!st.dev;
+  let h = '<div class="steps">';
+  if (!st.demo) {
+    h += `<div class="step ${p.bt && p.loc ? 'done' : ''}"><div class="no">1</div><div class="l">Berechtigungen<small>Bluetooth für den Adapter, Standort für die Route, Mitteilungen für Warnungen</small></div>${p.bt && p.loc && p.notif ? '' : '<button class="btn" data-a="perm">Erlauben</button>'}</div>`;
+    h += `<div class="step ${hasDev ? 'done' : ''}"><div class="no">2</div><div class="l">${hasDev ? esc(st.devName) : 'Adapter wählen'}<small>${hasDev ? 'Dein OBD-Adapter' : 'Adapter vorher in den Bluetooth-Einstellungen koppeln (beim OBDLink MX+ die Taste am Adapter drücken)'}</small></div><button class="btn" data-a="dev">${hasDev ? 'Ändern' : 'Wählen'}</button></div>`;
+    h += `<div class="step"><div class="no">3</div><div class="l">Verbinden<small>Adapter einstecken, Zündung an</small></div><button class="btn solid" data-a="con">Verbinden</button></div>`;
+    h += `<div class="step"><div class="no">·</div><div class="l">Erst einmal ausprobieren?<small>Der Demo-Modus zeigt alles mit einem gedachten Auto</small></div><button class="btn" data-a="demo">Demo</button></div>`;
+  } else {
+    h += `<div class="step done"><div class="no">·</div><div class="l">Demo-Modus ist an<small>Es wird kein Adapter gebraucht</small></div><button class="btn solid" data-a="con">Starten</button></div>`;
+    h += `<div class="step"><div class="no">·</div><div class="l">Echtes Auto<small>Demo-Modus beenden und Adapter verbinden</small></div><button class="btn" data-a="nodemo">Beenden</button></div>`;
+  }
+  $('#setup').innerHTML = h + '</div>';
+}
+$('#setup').addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b || !N) return;
+  const a = b.dataset.a;
+  if (a === 'perm') N.requestPerms();
+  if (a === 'dev') pickDevice();
+  if (a === 'con') connect();
+  if (a === 'demo') { N.setDemo(true); loadState(); connect(); }
+  if (a === 'nodemo') { N.setDemo(false); loadState(); renderHero(); renderSetup(); }
+});
+function pickDevice() {
+  const p = perms();
+  if (N && !p.bt) { N.requestPerms(); return toast('Bitte zuerst Bluetooth erlauben'); }
+  const devs = J(() => N.devices(), []);
+  devs.sort((a, b) => (/obd|elm|vlink|vgate|scan/i.test(b.n) ? 1 : 0) - (/obd|elm|vlink|vgate|scan/i.test(a.n) ? 1 : 0) || a.n.localeCompare(b.n));
+  let h = '<p>Gekoppelte Bluetooth-Geräte. Fehlt dein Adapter, kopple ihn zuerst in den Bluetooth-Einstellungen.</p>';
+  h += devs.map(d => `<div class="set"><div class="l">${esc(d.n)}<small>${esc(d.a)}</small></div><button class="btn ${d.a === st.dev ? 'solid' : ''}" data-dev="${esc(d.a)}" data-n="${esc(d.n)}">${d.a === st.dev ? 'Gewählt' : 'Wählen'}</button></div>`).join('') || '<div class="empty">Kein gekoppeltes Gerät gefunden.</div>';
+  h += '<button class="btn wide" data-bt="1">Bluetooth-Einstellungen öffnen</button>';
+  openSheet('Adapter wählen', h);
+}
+function pickCarBt() {
+  const devs = J(() => N.devices(), []).filter(d => d.a !== st.dev);
+  let h = '<p>Wähle das Bluetooth deines Autos (Freisprechanlage). Sobald sich das Handy damit verbindet, startet MotorWerk von selbst – auch ohne Android Auto.</p>';
+  h += `<div class="set"><div class="l">Aus<small>Nur beim Öffnen der App oder von Android Auto verbinden</small></div><button class="btn ${st.carBt ? '' : 'solid'}" data-car="" data-n="">${st.carBt ? 'Wählen' : 'Gewählt'}</button></div>`;
+  h += devs.map(d => `<div class="set"><div class="l">${esc(d.n)}<small>${esc(d.a)}</small></div><button class="btn ${d.a === st.carBt ? 'solid' : ''}" data-car="${esc(d.a)}" data-n="${esc(d.n)}">${d.a === st.carBt ? 'Gewählt' : 'Wählen'}</button></div>`).join('');
+  h += '<p class="hint">Damit dabei auch die Route aufgezeichnet wird, braucht MotorWerk den Standortzugriff „Immer zulassen“ (Einstellungen › Berechtigungen).</p>';
+  openSheet('Autostart über Auto-Bluetooth', h);
+}
+
+/* ---------- Anzeigen ---------- */
+const ARC = 'M21.72 80.28A40 40 0 1 1 78.28 80.28';
+function gaugeSvg(t, i) {
+  const p = catById[t.id]; if (!p) return '';
+  const lab = esc(p.k), unit = esc(p.u);
+  let inner = '';
+  if (t.s === 'zeiger') {
+    let ticks = '';
+    for (let k = 0; k <= 10; k++) {
+      const a = (135 + 27 * k) * Math.PI / 180, r1 = 40, r2 = k % 5 === 0 ? 33.5 : 36.5;
+      ticks += `<line class="tick" data-k="${k}" x1="${(50 + Math.cos(a) * r1).toFixed(2)}" y1="${(52 + Math.sin(a) * r1).toFixed(2)}" x2="${(50 + Math.cos(a) * r2).toFixed(2)}" y2="${(52 + Math.sin(a) * r2).toFixed(2)}" stroke-width="${k % 5 === 0 ? 1.4 : .9}"/>`;
+    }
+    inner = ticks + `<line class="ndl" x1="50" y1="52" x2="81" y2="52"/><circle class="hub" cx="50" cy="52" r="2.4"/>` +
+      `<text class="val" x="50" y="80" font-size="15"></text><text class="unit" x="50" y="90" font-size="6.2">${lab}${unit ? ' · ' + unit : ''}</text>`;
+  } else if (t.s === 'balken') {
+    inner = `<text class="lab" x="50" y="26" font-size="6.6">${lab.toUpperCase()}</text><text class="val" x="50" y="56" font-size="26"></text>` +
+      `<path class="bg" d="M12 70H88" stroke-width="3"/><path class="fg" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" d="M12 70H88" stroke-width="3"/>` +
+      `<text class="unit" x="50" y="84" font-size="6.4">${unit}</text>`;
+  } else if (t.s === 'zahl') {
+    inner = `<text class="lab" x="50" y="28" font-size="6.6">${lab.toUpperCase()}</text><text class="val" x="50" y="64" font-size="34"></text><text class="unit" x="50" y="80" font-size="6.8">${unit}</text>`;
+  } else {
+    inner = `<path class="bg" d="${ARC}" stroke-width="5"/><path class="fg" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" d="${ARC}" stroke-width="5"/>` +
+      `<text class="val" x="50" y="60" font-size="23"></text><text class="unit" x="50" y="71" font-size="6">${unit}</text><text class="lab" x="50" y="95" font-size="6.4">${lab.toUpperCase()}</text>`;
+  }
+  return `<div class="g na" data-i="${i}" data-id="${t.id}" data-s="${t.s}"><svg viewBox="0 0 100 100">${inner}</svg></div>`;
+}
+function renderGauges() {
+  $('#gauges').innerHTML = cfg.tiles.map(gaugeSvg).join('');
+  $('#liveFoot').innerHTML = '<button class="btn" id="editTiles">Anzeigen bearbeiten</button>';
+  updateGauges();
+}
+function updateGauges() {
+  $$('#gauges .g').forEach(g => {
+    const p = catById[g.dataset.id], v = live[g.dataset.id];
+    const has = v != null;
+    const frac = has ? Math.max(0, Math.min(1, (v - p.min) / (p.max - p.min))) : 0;
+    g.classList.toggle('na', !has);
+    g.classList.toggle('warn', has && ((p.hi != null && v > p.hi) || (p.lo != null && v < p.lo)));
+    const val = g.querySelector('.val');
+    const txt = has ? de(v, p.d) : '–';
+    if (val.textContent !== txt) {
+      val.textContent = txt;
+      if (g.dataset.s === 'bogen' || !g.dataset.s) val.setAttribute('font-size', txt.length > 4 ? 18 : 23);
+      if (g.dataset.s === 'zahl') val.setAttribute('font-size', txt.length > 4 ? 26 : 34);
+    }
+    const fg = g.querySelector('.fg'); if (fg) { fg.style.strokeDashoffset = 100 - frac * 100; fg.style.opacity = frac > .004 ? 1 : 0; }
+    const nd = g.querySelector('.ndl'); if (nd) nd.style.transform = 'rotate(' + (135 + 270 * frac) + 'deg)';
+    g.querySelectorAll('.tick').forEach(t => t.classList.toggle('on', has && +t.dataset.k / 10 <= frac + .001));
+  });
+}
+$('#gauges').addEventListener('click', e => {
+  const g = e.target.closest('.g'); if (!g) return;
+  tileSheet(+g.dataset.i);
+});
+function tileSheet(i) {
+  const t = cfg.tiles[i], p = catById[t.id]; if (!p) return;
+  let h = '<div class="fb-l">Stil</div><div class="chips">' + STYLES.map(s => `<button class="chip ${t.s === s[0] ? 'on' : ''}" data-ts="${s[0]}" data-i="${i}">${s[1]}</button>`).join('') + '</div>';
+  h += '<div class="fb-l">Reihenfolge</div><div class="chips">' +
+    `<button class="chip" data-tm="-1" data-i="${i}">Nach vorn</button><button class="chip" data-tm="1" data-i="${i}">Nach hinten</button><button class="chip" data-tm="0" data-i="${i}">Entfernen</button></div>`;
+  h += `<p class="hint">Bereich der Anzeige: ${de(p.min, p.d)} bis ${de(p.max, p.d)} ${esc(p.u)}${p.hi != null ? ' · Warnung über ' + de(p.hi, p.d) : ''}${p.lo != null ? ' · Warnung unter ' + de(p.lo, p.d) : ''}</p>`;
+  openSheet(p.n, h);
+}
+function editTiles() {
+  const used = new Set(cfg.tiles.map(t => t.id));
+  const known = st.s === 2;
+  const rows = cat.slice().sort((a, b) => (used.has(b.id) - used.has(a.id)) || ((b.sup === true) - (a.sup === true)));
+  let h = '<p>Diese Auswahl gilt für das Handy und für Android Auto.' + (known ? '' : ' Verbunden siehst du, welche Signale dein Auto liefert.') + '</p>';
+  h += rows.map(p => `<label class="set"><div class="l">${esc(p.n)}<small>${p.c ? 'berechnet' : 'Signal ' + p.id}${p.u ? ' · ' + esc(p.u) : ''}${known && p.sup === false ? ' · vom Auto nicht geliefert' : ''}</small></div><span class="sw"><input type="checkbox" data-tile="${p.id}" ${used.has(p.id) ? 'checked' : ''}><span></span></span></label>`).join('');
+  openSheet('Anzeigen bearbeiten', h);
+}
+$('#liveFoot').addEventListener('click', e => { if (e.target.id === 'editTiles') editTiles(); });
+
+/* ---------- Sheet ---------- */
+function openSheet(t, html) { $('#sheetTitle').textContent = t; $('#sheetBody').innerHTML = html; $('#sheet').hidden = false; $('#sheet .sheet-in').scrollTop = 0; }
+function closeSheet() { $('#sheet').hidden = true; }
+$('#sheetClose').addEventListener('click', closeSheet);
+$('#sheet').addEventListener('click', e => {
+  if (e.target.id === 'sheet') return closeSheet();
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  if (d.dev !== undefined) { N.setDevice(d.dev, d.n); loadState(); closeSheet(); renderHero(); renderSetup(); if (view === 'set') renderSettings(); toast(d.n + ' gewählt'); }
+  if (d.car !== undefined) { N.setCarBt(d.car, d.n); loadState(); closeSheet(); renderSettings(); if (d.car && !perms().bg) toast('Tipp: Standort „Immer zulassen“ für die Route'); }
+  if (d.bt) N.btSettings();
+  if (d.ts) { cfg.tiles[+d.i].s = d.ts; saveCfg(); renderGauges(); tileSheet(+d.i); }
+  if (d.tm !== undefined) {
+    const i = +d.i, m = +d.tm;
+    if (m === 0) cfg.tiles.splice(i, 1);
+    else { const j = i + m; if (j < 0 || j >= cfg.tiles.length) return; [cfg.tiles[i], cfg.tiles[j]] = [cfg.tiles[j], cfg.tiles[i]]; }
+    saveCfg(); renderGauges(); closeSheet();
+  }
+  if (d.act === 'clearYes') { N.command('clear'); closeSheet(); toast('Fehlerspeicher wird gelöscht'); setTimeout(renderCar, 1500); }
+  if (d.act === 'delTrip') { N.tripDelete(d.id); closeSheet(); $('#tripView').hidden = true; renderTrips(); toast('Fahrt gelöscht'); }
+});
+$('#sheet').addEventListener('change', e => {
+  const id = e.target.dataset.tile; if (!id) return;
+  if (e.target.checked) cfg.tiles.push({id, s: 'bogen'}); else cfg.tiles = cfg.tiles.filter(t => t.id !== id);
+  saveCfg(); renderGauges();
+});
+
+/* ---------- Fahrten ---------- */
+let trips = [];
+const tDate = id => { const d = new Date(+id), n = new Date(); const same = d.toDateString() === n.toDateString(); return (same ? 'Heute' : d.toLocaleDateString('de-DE', {weekday: 'short', day: 'numeric', month: 'short'})) + ', ' + d.toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'}); };
+function renderTrips() {
+  trips = J(() => N.trips(), []);
+  const cur = st.trip;
+  const done = trips.filter(t => !cur || t.id !== cur.id);
+  const km = done.reduce((a, t) => a + (t.dist || 0), 0), fuel = done.reduce((a, t) => a + (t.fuel || 0), 0);
+  $('#tripStats').innerHTML = `<div>${done.length}<small>Fahrten</small></div><div>${de(km, km < 100 ? 1 : 0)}<small>km gesamt</small></div><div>${km > 1 && fuel > 0 ? de(fuel / km * 100, 1) : '–'}<small>l/100 km im Schnitt</small></div>`;
+  $('#tripNow').innerHTML = cur ? `<div class="trip now"><div class="l"><div class="n">Fahrt läuft</div><div class="p">${dur(cur.dur)} · bis ${de(cur.vmax)} km/h${cur.demo ? ' · Demo' : ''}</div></div><div class="r">${de(cur.dist, 1)}<small>km</small></div><button class="btn small" id="tripStop">Beenden</button></div>` : '';
+  $('#tripList').innerHTML = done.length ? done.map(t => `<div class="trip" data-id="${t.id}"><div class="l"><div class="n">${tDate(t.id)}</div><div class="p">${dur(t.dur)} · ⌀ ${de(t.vavg)} km/h${t.kv != null ? ' · ' + de(t.kv, 1) + ' l/100' : ''}${t.demo ? ' · Demo' : ''}${t.done === false ? ' · unvollständig' : ''}</div></div><div class="r">${de(t.dist, 1)}<small>km</small></div></div>`).join('')
+    : (cur ? '' : '<div class="empty">Noch keine Fahrt.<br>Sobald der Adapter verbunden ist und der Motor läuft, zeichnet MotorWerk von selbst auf.</div>');
+}
+$('#tripNow').addEventListener('click', e => { if (e.target.id === 'tripStop') { N.command('tripStop'); toast('Fahrt wird beendet'); setTimeout(() => { loadState(); renderTrips(); }, 1200); } });
+$('#tripList').addEventListener('click', e => { const r = e.target.closest('.trip'); if (r) openTrip(r.dataset.id); });
+
+let tv = null, tvSeries = 'v';
+const SERIES = [['v', 'Tempo', 'km/h', 0], ['rpm', 'Drehzahl', 'U/min', 0], ['load', 'Last', '%', 0], ['thr', 'Drossel', '%', 0], ['cool', 'Kühlmittel', '°C', 0], ['lph', 'Verbrauch', 'l/h', 1]];
+function openTrip(id) {
+  tv = J(() => N.trip(String(id)), null); if (!tv || !tv.id) return toast('Fahrt nicht lesbar');
+  $('#tvKicker').textContent = 'Fahrt' + (tv.demo ? ' · Demo' : '');
+  let h = `<div class="tv-t">${de(tv.dist, 1)} km</div><div class="tv-s">${tDate(tv.id)} – ${new Date(tv.end).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'})}</div>`;
+  h += tv.gps ? '<canvas id="route"></canvas><div class="osm">Karte © OpenStreetMap-Mitwirkende · Farbe = Tempo</div>' : '<div class="hint">Für diese Fahrt gibt es keine Route (kein Standort).</div>';
+  h += `<div class="kv"><div>${dur(tv.dur)}<small>Dauer</small></div><div>${de(tv.vavg)}<small>⌀ km/h in Fahrt</small></div><div>${de(tv.vmax)}<small>max. km/h</small></div>` +
+    `<div>${tv.kv != null ? de(tv.kv, 1) : '–'}<small>l/100 km</small></div><div>${de(tv.fuel, 2)}<small>Liter</small></div><div>${de(tv.rpmMax)}<small>max. U/min</small></div>` +
+    `<div>${tv.brakes}<small>starkes Bremsen</small></div><div>${tv.accels}<small>starkes Beschleunigen</small></div><div>${dur(tv.idle || 0)}<small>Standzeit</small></div></div>`;
+  h += '<div class="sec"><h2>Verlauf</h2><div class="chips" id="tvChips">' + SERIES.map(s => `<button class="chip ${s[0] === tvSeries ? 'on' : ''}" data-ser="${s[0]}">${s[1]}</button>`).join('') + '</div><canvas id="chart"></canvas><div class="chart-cap" id="chartCap"></div></div>';
+  h += `<div class="live-foot"><button class="btn" id="tvExport">Als CSV teilen</button><button class="btn danger" id="tvDelete">Löschen</button></div>`;
+  h += '<p class="hint">Verbrauch und Liter sind aus den Motordaten berechnet und können vom Bordcomputer abweichen.</p>';
+  $('#tvBody').innerHTML = h; $('#tripView').hidden = false; $('#tvBody').scrollTop = 0;
+  requestAnimationFrame(() => { drawRoute(); drawChart(); });
+}
+$('#tvClose').addEventListener('click', () => $('#tripView').hidden = true);
+$('#tvBody').addEventListener('click', e => {
+  const c = e.target.closest('[data-ser]');
+  if (c) { tvSeries = c.dataset.ser; $$('#tvChips .chip').forEach(x => x.classList.toggle('on', x === c)); drawChart(); }
+  if (e.target.id === 'tvExport') N.tripExport(String(tv.id));
+  if (e.target.id === 'tvDelete') openSheet('Fahrt löschen?', `<p>Die Fahrt vom ${tDate(tv.id)} wird endgültig gelöscht.</p><button class="btn solid wide" data-act="delTrip" data-id="${tv.id}">Löschen</button>`);
+});
+function prep(cv) { const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1; cv.width = r.width * d; cv.height = r.height * d; const x = cv.getContext('2d'); x.scale(d, d); return [x, r.width, r.height]; }
+const speedCol = v => v == null ? '#7d7d7d' : v < 30 ? '#7cc08a' : v < 70 ? '#e8d04b' : v < 110 ? '#e8b04b' : '#e5674f';
+function drawRoute() {
+  const cv = $('#route'); if (!cv || !tv) return;
+  const [x, W, H] = prep(cv);
+  const pts = []; tv.lat.forEach((la, i) => { if (la != null && tv.lon[i] != null) pts.push([la, tv.lon[i], tv.v[i]]); });
+  if (pts.length < 2) return;
+  const mx = lo => (lo + 180) / 360, my = la => { const s = Math.sin(la * Math.PI / 180); return .5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); };
+  let x0 = 1, x1 = 0, y0 = 1, y1 = 0;
+  pts.forEach(p => { const a = mx(p[1]), b = my(p[0]); x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); });
+  const pad = 26;
+  let z = 17;
+  while (z > 3 && ((x1 - x0) * 256 * Math.pow(2, z) > W - 2 * pad || (y1 - y0) * 256 * Math.pow(2, z) > H - 2 * pad)) z--;
+  const sc = 256 * Math.pow(2, z), cx = (x0 + x1) / 2 * sc, cy = (y0 + y1) / 2 * sc;
+  const X = lo => mx(lo) * sc - cx + W / 2, Y = la => my(la) * sc - cy + H / 2;
+  const line = () => {
+    x.lineCap = 'round'; x.lineJoin = 'round';
+    x.lineWidth = 6; x.strokeStyle = 'rgba(0,0,0,.75)'; x.beginPath(); pts.forEach((p, i) => i ? x.lineTo(X(p[1]), Y(p[0])) : x.moveTo(X(p[1]), Y(p[0]))); x.stroke();
+    x.lineWidth = 3.2;
+    for (let i = 1; i < pts.length; i++) { x.strokeStyle = speedCol(pts[i][2]); x.beginPath(); x.moveTo(X(pts[i - 1][1]), Y(pts[i - 1][0])); x.lineTo(X(pts[i][1]), Y(pts[i][0])); x.stroke(); }
+    const dot = (p, f) => { x.fillStyle = '#000'; x.beginPath(); x.arc(X(p[1]), Y(p[0]), 6, 0, 7); x.fill(); x.fillStyle = f; x.beginPath(); x.arc(X(p[1]), Y(p[0]), 4, 0, 7); x.fill(); };
+    dot(pts[0], '#fff'); dot(pts[pts.length - 1], '#e8b04b');
+  };
+  line();
+  // Kartenkacheln dahinter (abgedunkelt), danach Route erneut darüber
+  const tx0 = Math.floor((cx - W / 2) / 256), tx1 = Math.floor((cx + W / 2) / 256), ty0 = Math.floor((cy - H / 2) / 256), ty1 = Math.floor((cy + H / 2) / 256);
+  const n = Math.pow(2, z); let pending = 0;
+  const token = tv.id;
+  for (let tx = tx0; tx <= tx1; tx++) for (let ty = ty0; ty <= ty1; ty++) {
+    if (ty < 0 || ty >= n) continue;
+    const img = new Image(); pending++;
+    img.onload = () => {
+      if (!tv || tv.id !== token || !document.body.contains(cv)) return;
+      x.save(); x.filter = 'grayscale(1) invert(1) brightness(.55) contrast(1.1)';
+      x.drawImage(img, tx * 256 - cx + W / 2, ty * 256 - cy + H / 2, 256, 256); x.restore();
+      if (--pending === 0) line(); else line();
+    };
+    img.onerror = () => { pending--; };
+    img.src = `https://tile.openstreetmap.org/${z}/${((tx % n) + n) % n}/${ty}.png`;
+  }
+}
+function drawChart() {
+  const cv = $('#chart'); if (!cv || !tv) return;
+  const [x, W, H] = prep(cv);
+  const s = SERIES.find(q => q[0] === tvSeries), ys = tv[s[0]] || [], ts = tv.t || [];
+  const vals = ys.filter(v => v != null);
+  if (vals.length < 2) { $('#chartCap').innerHTML = '<span>Keine Daten für ' + s[1] + '</span>'; return; }
+  const max = Math.max(...vals) || 1, min = Math.min(0, Math.min(...vals)), t1 = ts[ts.length - 1] || 1;
+  const acc = getComputedStyle(document.documentElement).getPropertyValue('--acc') || '#e8b04b';
+  x.strokeStyle = '#1c1c1c'; x.lineWidth = 1;
+  for (let i = 0; i <= 3; i++) { const y = 6 + (H - 12) * i / 3; x.beginPath(); x.moveTo(0, y); x.lineTo(W, y); x.stroke(); }
+  x.strokeStyle = acc.trim(); x.lineWidth = 1.6; x.lineJoin = 'round'; x.beginPath();
+  let pen = false;
+  ys.forEach((v, i) => { if (v == null) { pen = false; return; } const px = ts[i] / t1 * W, py = H - 6 - (v - min) / (max - min || 1) * (H - 12); if (pen) x.lineTo(px, py); else x.moveTo(px, py); pen = true; });
+  x.stroke();
+  const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+  $('#chartCap').innerHTML = `<span>⌀ ${de(avg, s[3])} ${s[2]}</span><span>max. ${de(max, s[3])} ${s[2]}</span><span>${dur(t1)}</span>`;
+}
+
+/* ---------- Fahrzeug ---------- */
+let carTab = 'codes', sigFilter = 'ok', mapSel = null;
+$('#carTabs').addEventListener('click', e => { const c = e.target.closest('[data-t]'); if (!c) return; carTab = c.dataset.t; $$('#carTabs .chip').forEach(x => x.classList.toggle('on', x === c)); renderCar(); });
+const ago = t => { if (!t) return 'noch nie'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'gerade eben' : m < 60 ? 'vor ' + m + ' min' : m < 1440 ? 'vor ' + Math.round(m / 60) + ' h' : new Date(t).toLocaleDateString('de-DE'); };
+function renderCar() {
+  if (carTab === 'codes') return renderCodes();
+  if (carTab === 'sig') return renderSig();
+  const sc = J(() => N.scan(), {});
+  let h = '<div class="sec-t">Fahrzeug</div>';
+  h += row('Fahrgestellnummer', st.vin || (st.s === 2 ? 'Vom Fahrzeug nicht geliefert' : 'Erst nach dem Verbinden sichtbar'), '');
+  h += row('Protokoll', st.proto || '–', '');
+  h += row('Standard-Signale', st.s === 2 ? st.nsup + ' vom Motorsteuergerät gemeldet' : '–', '');
+  h += '<div class="sec-t">Adapter</div>';
+  h += row(st.demo ? 'Demo-Fahrzeug' : (st.devName || 'Kein Adapter gewählt'), st.adapter || (st.dev || ''), '');
+  $('#carBody').innerHTML = h;
+}
+function renderCodes() {
+  const d = J(() => N.dtc(), {list: [], ready: [], freeze: {}});
+  const on = st.s === 2;
+  let h = '';
+  if (!d.time) {
+    h += `<div class="big">Noch nicht ausgelesen</div><div class="big-s">${on ? 'Tipp auf „Auslesen“.' : 'Verbinde den Adapter, dann lese ich den Fehlerspeicher aus.'}</div>`;
+  } else if (!d.list.length) {
+    h += `<div class="big">Keine Fehlercodes</div><div class="big-s">Geprüft ${ago(d.time)} · Motorkontrollleuchte ${d.mil ? 'an' : 'aus'}</div>`;
+  } else {
+    h += `<div class="big">${d.list.length} ${d.list.length === 1 ? 'Fehlercode' : 'Fehlercodes'}</div><div class="big-s">Geprüft ${ago(d.time)} · Motorkontrollleuchte ${d.mil ? 'an' : 'aus'}</div>`;
+  }
+  h += `<div class="live-foot"><button class="btn solid" id="dtcRead" ${on && !d.busy ? '' : 'disabled'}>${d.busy ? 'Lese …' : 'Auslesen'}</button>${d.list.length ? `<button class="btn danger" id="dtcClear" ${on ? '' : 'disabled'}>Fehlerspeicher löschen</button>` : ''}</div>`;
+  h += d.list.map(c => `<div class="dtc"><div class="c">${esc(c.c)}<i class="${c.k === 'gespeichert' ? 's' : ''}">${esc(c.k)}</i></div><div class="t">${esc(c.t)}</div><div class="e">Steuergerät ${esc(c.e)}</div></div>`).join('');
+  if (d.freeze && d.freeze.code) {
+    h += `<div class="sec"><h2>Freeze-Frame <span class="muted">Zustand beim Fehler ${esc(d.freeze.code)}</span></h2>` + (d.freeze.vals || []).map(v => `<div class="mon"><span>${esc(v[0])}</span><span>${esc(v[1])}</span></div>`).join('') + '</div>';
+  }
+  if (d.ready && d.ready.length) {
+    h += '<div class="sec"><h2>Bereitschaftsmonitore <span class="muted">für die Abgasuntersuchung</span></h2>' + d.ready.map(m => `<div class="mon"><span>${esc(m[0])}</span><span class="${m[1] ? 'ok' : ''}">${m[1] ? 'abgeschlossen' : 'noch offen'}</span></div>`).join('') + '</div>';
+  }
+  h += '<p class="hint">Gelesen werden die genormten Abgas-Fehlercodes (OBD-II) aus Motor und Getriebe. Herstellereigene Codes anderer Steuergeräte, etwa Airbag oder ABS, zeigt nur ein Markendiagnosegerät.</p>';
+  $('#carBody').innerHTML = h;
+}
+function renderSig() {
+  const sc = J(() => N.scan(), {res: null, names: {}});
+  const on = st.s === 2, res = sc.res || {}, names = sc.names || {};
+  const ids = Object.keys(names).sort();
+  const cnt = {ok: 0, none: 0, err: 0}; ids.forEach(id => { if (res[id]) cnt[res[id][0]]++; });
+  let h = '';
+  if (sc.run) h += `<div class="big">Scan läuft</div><div class="big-s">${sc.pos} von ${sc.total} Signalen getestet</div><div class="prog"><i style="width:${sc.total ? sc.pos / sc.total * 100 : 0}%"></i></div><div class="live-foot"><button class="btn" id="scanStop">Abbrechen</button></div>`;
+  else if (sc.res) h += `<div class="big">${cnt.ok} Signale antworten</div><div class="big-s">Getestet ${ago(sc.time)}${sc.vin ? ' · ' + esc(sc.vin) : ''}</div><div class="live-foot"><button class="btn" id="scanGo" ${on ? '' : 'disabled'}>Erneut scannen</button></div>`;
+  else h += `<div class="big">Signalkarte</div><div class="big-s">Der Scan fragt alle genormten Signale einzeln ab und zeigt, auf welche dein Auto wirklich antwortet. Dauert etwa eine Minute${on ? '.' : ' – dafür muss der Adapter verbunden sein.'}</div><div class="live-foot"><button class="btn solid" id="scanGo" ${on ? '' : 'disabled'}>Vollständiger Scan</button></div>`;
+  if (sc.res || sc.run) {
+    h += '<div class="map" id="map">' + ids.map(id => `<i class="${res[id] ? res[id][0] : ''}${mapSel === id ? ' sel' : ''}" data-id="${id}"></i>`).join('') + '</div>';
+    h += `<div class="legend"><span><i style="background:var(--ok)"></i>antwortet ${cnt.ok}</span><span><i style="background:var(--line2)"></i>keine Antwort ${cnt.none}</span><span><i style="background:var(--red)"></i>Fehler ${cnt.err}</span></div>`;
+    h += '<div class="map-info" id="mapInfo">' + mapInfo(mapSel, res, names) + '</div>';
+    h += '<div class="chips row" id="sigF">' + [['ok', 'Antwortet'], ['all', 'Alle'], ['none', 'Keine Antwort']].map(f => `<button class="chip ${sigFilter === f[0] ? 'on' : ''}" data-f="${f[0]}">${f[1]}</button>`).join('') + '</div>';
+    const used = new Set(cfg.tiles.map(t => t.id));
+    h += ids.filter(id => res[id] && (sigFilter === 'all' || (sigFilter === 'ok' ? res[id][0] === 'ok' : res[id][0] !== 'ok'))).map(id => {
+      const r = res[id], can = catById[id] && r[0] === 'ok';
+      return `<div class="sig"><div class="l">${esc(names[id])}<small>Signal ${id}${r[0] === 'ok' && !r[2] ? ' · Rohwert ' + esc(r[1]) : ''}</small></div><div class="v">${r[0] === 'ok' ? esc(r[2] || '') : r[0] === 'none' ? '–' : 'Fehler'}</div>${can ? `<button class="btn small ${used.has(id) ? 'solid' : ''}" data-add="${id}">${used.has(id) ? 'Angezeigt' : 'Anzeigen'}</button>` : ''}</div>`;
+    }).join('');
+  }
+  h += '<p class="hint">Getestet werden die genormten Signale (OBD-II, Modus 01). Herstellereigene Signale – beim Plug-in-Hybrid etwa Zellspannungen des Akkus – sind in dieser Version noch nicht dabei.</p>';
+  $('#carBody').innerHTML = h;
+}
+function mapInfo(id, res, names) {
+  if (!id) return 'Tipp auf einen Punkt oder fahre mit dem Finger über die Karte.';
+  const r = res[id];
+  return `<b>${esc(names[id] || id)}</b> · Signal ${id}<br>` + (!r ? 'noch nicht getestet' : r[0] === 'ok' ? 'antwortet' + (r[2] ? ': ' + esc(r[2]) : ' (Rohwert ' + esc(r[1]) + ')') : r[0] === 'none' ? 'keine Antwort' : 'Fehler: ' + esc(r[1]));
+}
+function mapTouch(e) {
+  const t = e.touches ? e.touches[0] : e;
+  const el = document.elementFromPoint(t.clientX, t.clientY);
+  if (!el || !el.dataset || !el.dataset.id || !el.closest('#map')) return;
+  if (mapSel === el.dataset.id) return;
+  mapSel = el.dataset.id;
+  $$('#map i').forEach(i => i.classList.toggle('sel', i === el));
+  const sc = J(() => N.scan(), {res: {}, names: {}});
+  $('#mapInfo').innerHTML = mapInfo(mapSel, sc.res || {}, sc.names || {});
+}
+$('#carBody').addEventListener('touchstart', e => { if (e.target.closest('#map')) mapTouch(e); }, {passive: true});
+$('#carBody').addEventListener('touchmove', e => { if (e.target.closest('#map')) mapTouch(e); }, {passive: true});
+$('#carBody').addEventListener('click', e => {
+  if (e.target.closest('#map')) return mapTouch(e);
+  const id = e.target.id;
+  if (id === 'dtcRead') { N.command('dtc'); e.target.disabled = true; e.target.textContent = 'Lese …'; setTimeout(renderCar, 1800); setTimeout(renderCar, 4000); }
+  if (id === 'dtcClear') openSheet('Fehlerspeicher löschen?', '<p>Das löscht alle gespeicherten Abgas-Fehlercodes und schaltet die Motorkontrollleuchte aus.</p><ul class="ds"><li>Die Ursache bleibt – der Code kommt wieder, wenn der Fehler noch besteht.</li><li>Die Bereitschaftsmonitore werden zurückgesetzt. Kurz vor der Abgasuntersuchung besser nicht löschen.</li><li>Motor aus, Zündung an.</li></ul><button class="btn solid wide" data-act="clearYes">Jetzt löschen</button>');
+  if (id === 'scanGo') { mapSel = null; N.command('scan'); toast('Scan gestartet'); setTimeout(renderCar, 600); }
+  if (id === 'scanStop') { N.command('scanStop'); setTimeout(renderCar, 500); }
+  const f = e.target.closest('[data-f]'); if (f) { sigFilter = f.dataset.f; renderSig(); }
+  const a = e.target.closest('[data-add]');
+  if (a) { const pid = a.dataset.add; if (cfg.tiles.some(t => t.id === pid)) cfg.tiles = cfg.tiles.filter(t => t.id !== pid); else cfg.tiles.push({id: pid, s: 'bogen'}); saveCfg(); renderGauges(); renderSig(); }
+});
+
+/* ---------- Navigation ---------- */
+let view = 'live';
+function show(v) {
+  if (v === 'fb') return openFeedback();
+  view = v;
+  $$('.view').forEach(x => x.classList.toggle('active', x.id === 'v-' + v));
+  $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  loadState();
+  if (v === 'live') { renderHero(); renderSetup(); }
+  if (v === 'trips') renderTrips();
+  if (v === 'car') { loadCat(); renderCar(); }
+  if (v === 'set') renderSettings();
+  applyKeepOn();
+}
+$('#nav').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) show(b.dataset.v); });
+
+/* ---------- Einstellungen ---------- */
+function sw(id, on) { return `<label class="sw"><input type="checkbox" data-set="${id}" ${on ? 'checked' : ''}><span></span></label>`; }
+function row(l, s, right) { return `<div class="set"><div class="l">${l}${s ? '<small>' + s + '</small>' : ''}</div>${right}</div>`; }
+const okMark = '<span class="muted" style="font-size:13px">✓</span>';
+function renderSettings() {
+  const p = perms(), ov = N ? N.canOverlay() : false;
+  let h = '';
+  h += '<div class="sec-t">Verbindung</div>';
+  h += row('Adapter', st.devName ? esc(st.devName) : 'Noch keiner gewählt', '<button class="btn" data-act="dev">Wählen</button>');
+  h += row('Beim Öffnen verbinden', 'Verbindet sich von selbst, wenn du die App öffnest', sw('autoConnect', ui.autoConnect));
+  h += row('Autostart über Auto-Bluetooth', st.carBtName ? 'Startet, wenn sich das Handy mit „' + esc(st.carBtName) + '“ verbindet' : 'Aus – verbindet beim Öffnen der App und beim Start von Android Auto', '<button class="btn" data-act="carBt">Wählen</button>');
+  h += row('Demo-Modus', 'Gedachtes Auto statt Adapter – zum Ausprobieren', sw('demo', !!st.demo));
+  h += row('Bildschirm anlassen', 'Solange die Live-Seite offen und der Adapter verbunden ist', sw('keepOn', ui.keepOn));
+  h += '<div class="sec-t">Android Auto</div>';
+  h += row('Anzeigen pro Seite', 'Weitere Anzeigen kommen auf die nächste Seite', '<div class="chips">' + [2, 3, 4, 6].map(n => `<button class="chip ${cfg.perPage === n ? 'on' : ''}" data-pp="${n}">${n}</button>`).join('') + '</div>');
+  h += row('MotorWerk im Auto einrichten', 'Einmalig: Entwicklermodus und „Unbekannte Quellen“', '<button class="btn" data-act="aa">Anleitung</button>');
+  h += '<div class="sec-t">Farbe</div>';
+  h += '<div class="set"><div class="colors">' + COLORS.map(c => `<button style="background:${c}" class="${cfg.accent === c ? 'on' : ''}" data-col="${c}" aria-label="Farbe"></button>`).join('') + '</div></div>';
+  h += '<div class="sec-t">Fahrten &amp; Warnungen</div>';
+  h += row('Fahrten automatisch aufzeichnen', 'Startet mit dem Motor, endet beim Trennen oder nach 5 Minuten Stillstand', sw('autoTrip', cfg.autoTrip));
+  h += row('Warnungen', 'Meldet zu heißes Kühlmittel oder Öl und auffällige Bordspannung – am Handy und im Auto', sw('alerts', cfg.alerts));
+  h += row('Fehlercodes beim Verbinden prüfen', 'Meldet sich, wenn ein neuer Code auftaucht', sw('autoDtc', cfg.autoDtc));
+  h += '<div class="sec-t">Berechtigungen</div>';
+  h += row('Bluetooth', 'Für die Verbindung zum Adapter', p.bt ? okMark : '<button class="btn" data-act="perm">Erlauben</button>');
+  h += row('Standort', 'Für die Route der Fahrten', p.loc ? okMark : '<button class="btn" data-act="perm">Erlauben</button>');
+  h += row('Standort „Immer zulassen“', 'Für die Route beim Autostart über Auto-Bluetooth – und falls im Auto einmal die Route fehlt', p.bg ? okMark : '<button class="btn" data-act="bg">Erlauben</button>');
+  h += row('Mitteilungen', 'Für Warnungen und neue Fehlercodes', p.notif ? okMark : '<button class="btn" data-act="perm">Erlauben</button>');
+  h += '<div class="sec-t">Updates</div>';
+  h += row('Bei jedem Öffnen nach Updates suchen', 'Sieht bei GitHub nach (' + UPD_REPO + ')', sw('autoUpdate', ui.autoUpdate));
+  h += row('Jetzt nach Updates suchen', LS.get('updLast', ''), '<button class="btn" data-act="updCheck">Suchen</button>');
+  h += row('Nach dem Update automatisch starten', ov ? 'Ist eingerichtet' : 'Braucht einmalig „Über anderen Apps einblenden“. Ohne: Meldung zum Öffnen.', ov ? okMark : '<button class="btn" data-act="relaunch">Einrichten</button>');
+  h += '<div class="sec-t">Info &amp; Hilfe</div>';
+  h += row('Neuigkeiten', 'Was sich in den letzten Versionen getan hat', '<button class="btn" data-act="news">Ansehen</button>');
+  h += row('Einführung', 'Was MotorWerk alles kann', '<button class="btn" data-act="intro">Ansehen</button>');
+  h += row('Feedback', 'Lob, Fehler oder Wünsche teilen', '<button class="btn" data-act="fb">Senden</button>');
+  h += row('Datenschutz', 'Kein Konto, kein Tracking, keine Datenweitergabe', '<button class="btn" data-act="priv">Lesen</button>');
+  h += `<div class="foot">MotorWerk ${VER}<br>${N ? esc(N.deviceInfo()) : ''}</div>`;
+  $('#settings').innerHTML = h;
+}
+$('#settings').addEventListener('change', e => {
+  const k = e.target.dataset.set; if (!k) return;
+  const v = e.target.checked;
+  if (k === 'demo') { if (st.s) N.disconnect(); N.setDemo(v); loadState(); toast(v ? 'Demo-Modus an' : 'Demo-Modus aus'); }
+  else if (k in ui) { ui[k] = v; saveUi(); applyKeepOn(); }
+  else { cfg[k] = v; saveCfg(); }
+  renderSettings();
+});
+$('#settings').addEventListener('click', e => {
+  const pp = e.target.closest('[data-pp]'); if (pp) { cfg.perPage = +pp.dataset.pp; saveCfg(); return renderSettings(); }
+  const col = e.target.closest('[data-col]'); if (col) { cfg.accent = col.dataset.col; saveCfg(); return renderSettings(); }
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  switch (b.dataset.act) {
+    case 'dev': return pickDevice();
+    case 'carBt': return pickCarBt();
+    case 'perm': return N && N.requestPerms();
+    case 'bg': if (!perms().loc) { N.requestPerms(); return toast('Zuerst den normalen Standortzugriff erlauben'); } return N && N.requestBgLocation();
+    case 'aa': return openSheet('MotorWerk im Auto', AA_HELP);
+    case 'updCheck': return checkUpdate(true);
+    case 'relaunch': return N && N.allowOverlay();
+    case 'news': return openNews(NEWS.slice(0, 6), 'Neuigkeiten');
+    case 'intro': return openNews(INTRO, 'Einführung');
+    case 'fb': return openFeedback();
+    case 'priv': return openSheet('Datenschutz', PRIVACY);
+  }
+});
+const AA_HELP = '<p>Android Auto zeigt selbst gebaute Apps erst, wenn du es einmalig erlaubst:</p><ol class="how"><li>Am Handy: Einstellungen › Verbundene Geräte › Android Auto öffnen.</li><li>Ganz unten etwa zehnmal schnell auf „Version“ tippen, bis der Entwicklermodus aktiv ist.</li><li>Oben rechts ⋮ › Entwicklereinstellungen › „Unbekannte Quellen“ anhaken.</li><li>Handy neu mit dem Auto verbinden. MotorWerk steht dann in der App-Übersicht von Android Auto (ggf. unter „Startbildschirm anpassen“ einblenden).</li></ol><p>Im Auto: Ein Tipp auf den Bildschirm oder auf den Pfeil wechselt die Seite, das Warndreieck zeigt die Fehlercodes. Welche Anzeigen erscheinen, legst du hier unter Live › Anzeigen bearbeiten fest.</p><p class="hint">MotorWerk meldet sich bei Android Auto als Navigations-App an, weil nur diese frei zeichnen dürfen. Solange MotorWerk im Vordergrund ist, läuft die Zielführung von Google Maps im Hintergrund weiter.</p>';
+const PRIVACY = '<div class="ds"><h4>Kurz gesagt</h4><ul><li>Kein Konto, keine Werbung, kein Tracking.</li><li>Motordaten, Fehlercodes und Fahrten bleiben auf deinem Handy.</li></ul><h4>Was ins Internet geht</h4><ul><li>Update-Prüfung: eine Abfrage bei GitHub (' + UPD_REPO + ').</li><li>Kartenhintergrund einer Fahrt: Kartenkacheln von OpenStreetMap für den Ausschnitt der Route.</li><li>Feedback und CSV-Export nur, wenn du sie selbst über das Teilen-Menü verschickst.</li></ul><h4>Berechtigungen</h4><ul><li>Bluetooth: Verbindung zum Adapter.</li><li>Standort: Route der Fahrten.</li><li>Mitteilungen: Warnungen und Fehlercodes.</li><li>Über anderen Apps einblenden (optional): Neustart nach Updates.</li></ul></div>';
+
+/* ---------- Einführung & Neuigkeiten (Vollbild beim Öffnen) ---------- */
+const ART = {
+  logo: '<svg viewBox="0 0 120 120"><path d="M30.3 91.7A42 42 0 1 1 89.7 91.7" stroke-width="1.6"/><g class="float"><path d="M60 62L76.7 42" stroke-width="1.6"/><circle class="fa pulse" cx="76.7" cy="42" r="3.6"/></g></svg>',
+  plug: '<svg viewBox="0 0 200 200"><path d="M52 70h96l-10 54H62z"/><path class="m" d="M72 88h8M92 88h8M112 88h8M82 106h8M102 106h8"/><path d="M100 124v26"/><g class="float"><path class="a wave" d="M84 44q16-14 32 0M74 32q26-22 52 0"/></g><circle class="fa pulse" cx="100" cy="158" r="5"/></svg>',
+  gauges: '<svg viewBox="0 0 200 200"><path d="M35 92A30 30 0 1 1 77 92" /><path class="a" d="M35 92A30 30 0 0 1 56 41" stroke-width="2.2"/><path d="M123 92A30 30 0 1 1 165 92"/><path class="a" d="M123 92A30 30 0 1 1 172 62" stroke-width="2.2"/><path class="m" d="M30 132h60M110 132h60"/><path class="a" d="M30 132h34M110 132h18" stroke-width="2.2"/><path class="m" d="M44 158h32M124 158h32"/></svg>',
+  car: '<svg viewBox="0 0 200 200"><rect x="24" y="52" width="152" height="88" rx="12"/><path class="m" d="M80 156h40M100 140v16"/><path d="M52 112A18 18 0 1 1 78 112"/><path class="a" d="M52 112A18 18 0 0 1 65 81" stroke-width="2"/><path d="M122 112A18 18 0 1 1 148 112"/><path class="a" d="M122 112A18 18 0 1 1 152 94" stroke-width="2"/><circle class="fa pulse" cx="38" cy="66" r="3"/></svg>',
+  codes: '<svg viewBox="0 0 200 200"><path d="M100 40l66 114H34z"/><path class="a" d="M100 84v34" stroke-width="2.2"/><circle class="fa pulse" cx="100" cy="134" r="4"/><path class="m" d="M60 172h80"/></svg>',
+  trip: '<svg viewBox="0 0 200 200"><path class="m" d="M40 150q30-60 60-40t60-60"/><g class="float"><path class="a" d="M40 150q30-60 60-40" stroke-width="2.2"/></g><circle class="ft" cx="40" cy="150" r="5"/><circle class="fa pulse" cx="160" cy="50" r="6"/><path class="m" d="M36 176h128"/></svg>',
+  map: '<svg viewBox="0 0 200 200">' + [...Array(36)].map((_, i) => `<rect x="${44 + (i % 6) * 20}" y="${44 + Math.floor(i / 6) * 20}" width="11" height="11" rx="2.5" class="${[1, 2, 6, 7, 9, 13, 14, 15, 20, 22, 27, 28, 31].includes(i) ? 'fa' : 'fm'}${i === 14 ? ' pulse' : ''}"/>`).join('') + '</svg>',
+  otto: '<svg viewBox="0 0 120 120"><g class="float"><path d="M30.3 91.7A42 42 0 1 1 89.7 91.7" stroke-width="2.2"/><circle class="fa pulse" cx="87" cy="29.8" r="4.5"/><path d="M40 58q6-8 12 0M68 58q6-8 12 0" stroke-width="1.8"/><path d="M49 72q11 10 22 0" stroke-width="1.8"/></g></svg>',
+  feedback: '<svg viewBox="0 0 200 200"><path d="M46 52h108a14 14 0 0 1 14 14v52a14 14 0 0 1-14 14H96l-30 24v-24H46a14 14 0 0 1-14-14V66a14 14 0 0 1 14-14z"/><path class="m" d="M60 80h80M60 98h52"/><circle class="fa pulse" cx="150" cy="58" r="6"/></svg>'
+};
+const INTRO = [
+  {art: 'logo', t: 'Willkommen bei MotorWerk', p: 'MotorWerk zeigt dir live, was dein Motor gerade tut – am Handy und auf dem Bildschirm von Android Auto. Dazu Fehlercodes, Fahrten und eine Karte aller Signale deines Autos.'},
+  {art: 'plug', t: 'Adapter einstecken, fertig', p: 'Du brauchst einen Bluetooth-OBD-Adapter wie den OBDLink MX+. Einmal in den Bluetooth-Einstellungen koppeln, hier auswählen – danach verbindet sich MotorWerk von selbst.'},
+  {art: 'gauges', t: 'Deine Anzeigen', p: 'Tempo, Drehzahl, Kühlmittel, Verbrauch, Bordspannung und viele mehr. Du bestimmst Auswahl, Reihenfolge, Stil und Farbe. Tipp auf eine Anzeige, um sie zu ändern.'},
+  {art: 'car', t: 'Auf dem Autodisplay', p: 'Dieselben Anzeigen laufen in Android Auto. Ein Tipp wechselt die Seite. Einmalig musst du in Android Auto „Unbekannte Quellen“ erlauben – die Anleitung steht in den Einstellungen.'},
+  {art: 'codes', t: 'Fehlercodes mit Klartext', p: 'Gespeicherte und vorläufige Codes samt Bedeutung, Freeze-Frame und Bereitschaftsmonitoren. Beim Verbinden prüft MotorWerk selbst und meldet sich bei einem neuen Code.'},
+  {art: 'trip', t: 'Jede Fahrt, von selbst', p: 'Läuft der Motor, wird aufgezeichnet: Route, Tempo, Drehzahl, Verbrauch, starkes Bremsen. Alles bleibt auf deinem Handy und lässt sich als CSV teilen.'},
+  {art: 'map', t: 'Die Signalkarte', p: 'Der Scan testet alle genormten Signale einzeln. Jeder Punkt ist ein Signal: grün antwortet, grau nicht. Was antwortet, wird mit einem Tipp zur Anzeige.'},
+  {art: 'otto', t: 'Das ist Otto', p: 'Otto zeigt dir, ob die Verbindung steht: wach und fröhlich, wenn Daten fließen, verschlafen ohne Adapter. Tipp ihn an für einen Hinweis.'},
+  {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. Neue Versionen findet MotorWerk bei jedem Öffnen selbst.'}
+];
+const NEWS = [
+  {v: '1.0', art: 'logo', t: 'MotorWerk ist da', p: 'Live-Anzeigen am Handy und in Android Auto, Fehlercodes mit Klartext, automatische Fahrten mit Route und die Signalkarte. Mit Demo-Modus zum Ausprobieren ohne Adapter.'}
+];
+const vNum = v => String(v || '0').split('.').reduce((a, x, i) => a + (+x || 0) / Math.pow(100, i), 0);
+let newsIdx = 0, newsList = [];
+function maybeShowNews() {
+  const seen = LS.get('newsSeen', null);
+  LS.set('newsSeen', VER);
+  if (!seen) return openNews(INTRO, 'Willkommen · Version ' + VER, firstRunPerms);
+  if (seen === VER) return;
+  const list = NEWS.filter(n => vNum(n.v) > vNum(seen) && vNum(n.v) <= vNum(VER));
+  if (list.length) openNews(list, 'Neu seit Version ' + seen);
+}
+let newsDone = null;
+function openNews(list, kicker, done) {
+  newsList = list; newsIdx = 0; newsDone = done || null;
+  $('#newsKicker').textContent = kicker || 'Neuigkeiten';
+  $('#newsTrack').innerHTML = list.map(n => `<div class="slide"><div class="art">${ART[n.art] || ''}</div><div class="tag">${n.v ? 'Version ' + n.v : 'MotorWerk'}</div><h3>${n.t}</h3><p>${n.p}</p></div>`).join('');
+  $('#newsDots').innerHTML = list.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('');
+  $('#news').hidden = false; $('#newsTrack').scrollLeft = 0; newsMark(0);
+}
+function newsMark(i) {
+  newsIdx = i;
+  $$('#newsDots i').forEach((d, k) => d.classList.toggle('on', k === i));
+  $$('#newsTrack .slide').forEach((d, k) => d.classList.toggle('vis', k === i));
+  $('#newsNext').textContent = i === newsList.length - 1 ? 'Los geht’s' : 'Weiter';
+}
+function closeNews() { $('#news').hidden = true; const f = newsDone; newsDone = null; if (f) f(); }
+$('#newsTrack').addEventListener('scroll', e => { const t = e.target, i = Math.round(t.scrollLeft / t.clientWidth); if (i !== newsIdx) newsMark(i); });
+$('#newsNext').addEventListener('click', () => {
+  if (newsIdx >= newsList.length - 1) return closeNews();
+  const t = $('#newsTrack'); t.scrollTo({left: (newsIdx + 1) * t.clientWidth, behavior: 'smooth'}); newsMark(newsIdx + 1);
+});
+$('#newsClose').addEventListener('click', closeNews);
+/* Berechtigungen gesammelt einmalig beim ersten Start */
+function firstRunPerms() { const p = perms(); if (N && (!p.bt || !p.loc || !p.notif)) N.requestPerms(); }
+window.onPerms = () => { loadState(); renderHero(); renderSetup(); if (view === 'set') renderSettings(); };
+
+/* ---------- Feedback ---------- */
+const FB = {
+  type: ['Lob', 'Fehler', 'Idee / Wunsch', 'Frage'],
+  area: ['Verbindung', 'Live-Anzeigen', 'Android Auto', 'Fehlercodes', 'Fahrten', 'Signalkarte', 'Otto', 'Updates', 'Design', 'Sonstiges'],
+  quick: ['Adapter verbindet nicht', 'Verbindung bricht ab', 'Werte fehlen oder stimmen nicht', 'Android Auto zeigt die App nicht', 'Anzeige im Auto ruckelt', 'Fahrt wurde nicht aufgezeichnet', 'Route fehlt', 'Fehlercode ohne Beschreibung', 'Update klappt nicht', 'Gefällt mir sehr']
+};
+const fbSel = {type: 'Lob', area: new Set(), quick: new Set(), rate: 0};
+function fbRender() {
+  $('#fbType').innerHTML = FB.type.map(t => `<button class="chip ${fbSel.type === t ? 'on' : ''}" data-fbt="${t}">${t}</button>`).join('');
+  $('#fbArea').innerHTML = FB.area.map(t => `<button class="chip ${fbSel.area.has(t) ? 'on' : ''}" data-fba="${t}">${t}</button>`).join('');
+  $('#fbQuick').innerHTML = FB.quick.map(t => `<button class="chip ${fbSel.quick.has(t) ? 'on' : ''}" data-fbq="${t}">${t}</button>`).join('');
+  const words = ['', 'geht so', 'okay', 'gut', 'sehr gut', 'großartig'];
+  $('#fbRate').innerHTML = [1, 2, 3, 4, 5].map(i => `<button class="${i <= fbSel.rate ? 'on' : ''}" data-fbr="${i}" aria-label="${i} von 5"></button>`).join('') + `<span>${fbSel.rate ? fbSel.rate + ' / 5 · ' + words[fbSel.rate] : 'antippen'}</span>`;
+}
+const devInfo = () => { try { return N ? N.deviceInfo() : navigator.userAgent; } catch (e) { return ''; } };
+function openFeedback() { fbRender(); $('#fbDevInfo').textContent = 'MotorWerk ' + VER + ' · ' + devInfo(); $('#fb').hidden = false; }
+function closeFeedback() { $('#fb').hidden = true; }
+function fbCompose() {
+  const L = ['MotorWerk ' + VER + ' – Feedback', '', 'Art: ' + fbSel.type];
+  if (fbSel.area.size) L.push('Bereich: ' + [...fbSel.area].join(', '));
+  if (fbSel.rate) L.push('Bewertung: ' + '●'.repeat(fbSel.rate) + '○'.repeat(5 - fbSel.rate) + ' (' + fbSel.rate + '/5)');
+  if (fbSel.quick.size) L.push('', ...[...fbSel.quick].map(q => '• ' + q));
+  const txt = $('#fbText').value.trim(); if (txt) L.push('', txt);
+  if ($('#fbDev').checked) {
+    loadState();
+    L.push('', '—', 'App: MotorWerk ' + VER, 'Gerät: ' + devInfo(),
+      'Adapter: ' + (st.demo ? 'Demo' : (st.devName || '–')) + (st.adapter ? ' (' + st.adapter + ')' : ''),
+      'Status: ' + ['getrennt', 'verbindet', 'verbunden', 'Fehler'][st.s || 0] + (st.msg ? ' · ' + st.msg : '') + (st.proto ? ' · ' + st.proto : '') + ' · ' + (st.nsup || 0) + ' Signale');
+  }
+  return L.join('\n');
+}
+$('#fb').addEventListener('click', e => {
+  if (e.target.id === 'fb') return closeFeedback();
+  const b = e.target.closest('[data-fbt],[data-fba],[data-fbq],[data-fbr]'); if (!b) return;
+  if (b.dataset.fbt) fbSel.type = b.dataset.fbt;
+  const tog = (set, v) => set.has(v) ? set.delete(v) : set.add(v);
+  if (b.dataset.fba) tog(fbSel.area, b.dataset.fba);
+  if (b.dataset.fbq) tog(fbSel.quick, b.dataset.fbq);
+  if (b.dataset.fbr) fbSel.rate = +b.dataset.fbr === fbSel.rate ? 0 : +b.dataset.fbr;
+  fbRender();
+});
+$('#fbClose').addEventListener('click', closeFeedback);
+$('#fbSend').addEventListener('click', () => {
+  const text = fbCompose();
+  if (N) N.share('MotorWerk ' + VER + ' – Feedback', text);
+  closeFeedback(); $('#fbText').value = ''; fbSel.area.clear(); fbSel.quick.clear(); fbSel.rate = 0;
+});
+
+/* ---------- Selbst-Update über den Repo-Kanal (latest.json) ---------- */
+let updInfo = null, sessionSkip = '';
+async function checkUpdate(manual) {
+  if (!manual && (!ui.autoUpdate || !N)) return;
+  if (!$('#upd').hidden) return;
+  try {
+    const res = await fetch('https://raw.githubusercontent.com/' + UPD_REPO + '/main/latest.json?t=' + Date.now(), {cache: 'no-store'});
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const r = await res.json();
+    const cur = +VER.split('.')[0] * 1000 + (+VER.split('.')[1] || 0);
+    LS.set('updLast', 'Zuletzt geprüft: ' + new Date().toLocaleString('de-DE', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) + ' · neueste Version ' + (r.version || '–'));
+    if (view === 'set') renderSettings();
+    if (!r.version || !r.url || !(+r.versionCode > cur)) { if (manual) toast('MotorWerk ist aktuell'); return; }
+    if (!manual && sessionSkip === r.version) return;
+    updInfo = {tag: r.version, url: r.url, size: +r.size || 0, sha: r.sha256 || '', notes: r.notes || '', date: r.date};
+    openUpd();
+  } catch (e) { if (manual) toast('Update-Suche fehlgeschlagen'); }
+}
+function openUpd() {
+  const u = updInfo; if (!u) return;
+  $('#updTitle').textContent = 'Update auf ' + u.tag + ' verfügbar';
+  $('#updSub').textContent = 'Installiert: ' + VER + (u.size ? ' · ' + (u.size / 1048576).toFixed(2).replace('.', ',') + ' MB' : '') + (u.date ? ' · ' + new Date(u.date).toLocaleDateString('de-DE') : '');
+  $('#updNotes').textContent = String(u.notes).replace(/[#*`]/g, '').trim() || 'Neue Version von MotorWerk.';
+  $('#updBar').hidden = true; $('#updState').textContent = ''; $('#updGo').disabled = false; $('#updGo').textContent = 'Jetzt installieren';
+  $('#updRelaunch').hidden = !N || N.canOverlay();
+  $('#upd').hidden = false;
+}
+function closeUpd() { $('#upd').hidden = true; if (updInfo) sessionSkip = updInfo.tag; }
+$('#updClose').addEventListener('click', closeUpd);
+$('#relaunchAllow').addEventListener('click', () => N && N.allowOverlay());
+$('#updGo').addEventListener('click', () => {
+  if (!updInfo || !N) return;
+  if (!N.canInstall()) {
+    LS.set('pendingUpd', Object.assign({at: Date.now()}, updInfo));
+    $('#updState').textContent = 'Erlaube MotorWerk einmalig „Unbekannte Apps installieren“. Danach geht es automatisch weiter.';
+    return N.allowInstall();
+  }
+  $('#updGo').disabled = true; $('#updGo').textContent = 'Lade herunter …';
+  $('#updBar').hidden = false; $('#updFill').style.width = '0';
+  N.installUpdate(updInfo.url, updInfo.size, updInfo.sha);
+});
+window.onUpdProgress = pc => {
+  if (pc > 100) { $('#updFill').style.width = '100%'; $('#updGo').textContent = 'Installation läuft …'; $('#updState').textContent = 'Android fragt gleich nach der Bestätigung. Danach startet MotorWerk neu.'; return; }
+  $('#updFill').style.width = pc + '%'; $('#updState').textContent = pc + ' %';
+};
+window.onUpdError = m => { $('#updGo').disabled = false; $('#updGo').textContent = 'Erneut versuchen'; $('#updState').textContent = 'Fehler: ' + m; };
+function resumePendingUpdate() {
+  const p = LS.get('pendingUpd', null); if (!p) return false;
+  LS.set('pendingUpd', null);
+  if (Date.now() - p.at > 10 * 60000 || !N || !N.canInstall()) return false;
+  updInfo = p; openUpd(); setTimeout(() => $('#updGo').click(), 400); return true;
+}
+
+/* ---------- Laufende Aktualisierung ---------- */
+function applyKeepOn() { N && N.keepOn(!!(ui.keepOn && view === 'live' && st.s === 2 && !document.hidden)); }
+let lastAlertT = Date.now();
+function tickState() {
+  const prev = st.s, hadTrip = !!st.trip;
+  loadState();
+  if (st.s !== prev) {
+    if (st.s === 2) { loadCat(); $('#bubble').textContent = ''; }
+    if (st.s === 3 && prev !== 3) toast(st.msg || 'Keine Verbindung');
+    renderSetup(); applyKeepOn();
+    if (view === 'car') renderCar();
+    if (view === 'set') renderSettings();
+  }
+  renderHero();
+  if (st.alertT > lastAlertT) { lastAlertT = st.alertT; toast(st.alert); $('#bubble').textContent = st.alert; }
+  if (view === 'trips' && (st.trip || hadTrip)) renderTrips();
+  if (view === 'car' && carTab === 'sig') { const sc = J(() => N.scan(), {}); if (sc.run || scanWasRunning) renderSig(); scanWasRunning = !!sc.run; }
+  if (view === 'car' && carTab === 'codes') { const d = J(() => N.dtc(), {}); if (d.time !== lastDtcT || d.busy !== lastDtcBusy) { lastDtcT = d.time; lastDtcBusy = d.busy; renderCodes(); } }
+}
+let scanWasRunning = false, lastDtcT = 0, lastDtcBusy = false;
+function tickLive() {
+  if (document.hidden || view !== 'live') return;
+  live = st.s === 2 ? J(() => N.live(), {}) : {};
+  updateGauges();
+}
+setInterval(() => { if (!document.hidden) tickState(); }, 1000);
+setInterval(tickLive, 250);
+
+/* ---------- Zurück-Taste ---------- */
+window.onBack = () => {
+  for (const id of ['#upd', '#fb', '#sheet', '#news', '#tripView']) if (!$(id).hidden) { if (id === '#upd') closeUpd(); else if (id === '#news') closeNews(); else $(id).hidden = true; return true; }
+  if (view !== 'live') { show('live'); return true; }
+  return false;
+};
+window.onResume = () => {
+  sessionSkip = '';
+  tickState(); renderSetup();
+  if (view === 'set') renderSettings();
+  if (view === 'trips') renderTrips();
+  setTimeout(() => { if (!resumePendingUpdate()) checkUpdate(false); }, 800);
+};
+
+/* ---------- Start ---------- */
+document.documentElement.style.setProperty('--acc', cfg.accent);
+loadCat(); loadState(); renderHero(); renderSetup(); renderGauges();
+(() => {
+  const sp = $('#splash'); if (!sp) return;
+  const hide = () => { if (sp.classList.contains('out')) return; sp.classList.add('out'); setTimeout(() => { sp.remove(); maybeShowNews(); }, 300); };
+  setTimeout(hide, 1250);
+  sp.addEventListener('click', hide, {once: true});
+})();
+setTimeout(() => { if (N && ui.autoConnect && st.s === 0 && !firstRun && (st.demo || (st.dev && perms().bt))) connect(); }, 1700);
+setTimeout(() => { if (!resumePendingUpdate()) checkUpdate(false); }, 2600);
+setTimeout(() => { try { const v = N ? N.updatedTo() : ''; if (v) toast('MotorWerk ' + v + ' ist installiert'); } catch (e) {} }, 2300);
