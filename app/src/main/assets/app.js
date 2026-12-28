@@ -147,12 +147,13 @@ window.onBleTest = (verdict, report) => {
   openSheet('Adapter-Test', `<p><b>${esc(verdict)}</b></p><pre class="rep">${esc(report)}</pre><button class="btn solid wide" data-share="1">Ergebnis teilen</button>`);
 };
 function pickCarBt() {
+  const list = st.carBtList || [], on = new Set(list.map(d => d.a));
   const devs = J(() => N.devices(), []).filter(d => d.a !== st.dev);
-  let h = '<p>Wähle das Bluetooth deines Autos (Freisprechanlage). Sobald sich das Handy damit verbindet, startet MotorWerk von selbst – auch ohne Android Auto.</p>';
-  h += `<div class="set"><div class="l">Aus<small>Nur beim Öffnen der App oder von Android Auto verbinden</small></div><button class="btn ${st.carBt ? '' : 'solid'}" data-car="" data-n="">${st.carBt ? 'Wählen' : 'Gewählt'}</button></div>`;
-  h += devs.map(d => `<div class="set"><div class="l">${esc(d.n)}<small>${esc(d.a)}</small></div><button class="btn ${d.a === st.carBt ? 'solid' : ''}" data-car="${esc(d.a)}" data-n="${esc(d.n)}">${d.a === st.carBt ? 'Gewählt' : 'Wählen'}</button></div>`).join('');
-  h += '<p class="hint">Damit dabei auch die Route aufgezeichnet wird, braucht MotorWerk den Standortzugriff „Immer zulassen“ (Einstellungen › Berechtigungen).</p>';
-  openSheet('Autostart über Auto-Bluetooth', h);
+  list.forEach(d => { if (!devs.some(x => x.a === d.a)) devs.push(d); });
+  let h = '<p>Wähle ein oder mehrere Bluetooth-Geräte, zum Beispiel die Freisprechanlage jedes deiner Autos. Sobald sich das Handy mit einem davon verbindet, startet MotorWerk von selbst – auch ohne Android Auto.</p>';
+  h += devs.map(d => `<label class="set"><div class="l">${esc(d.n)}<small>${esc(d.a)}</small></div><span class="sw"><input type="checkbox" data-carsw="${esc(d.a)}" data-n="${esc(d.n)}" ${on.has(d.a) ? 'checked' : ''}><span></span></span></label>`).join('') || '<div class="empty">Kein gekoppeltes Gerät gefunden.</div>';
+  h += '<p class="hint">Der OBD-Adapter selbst eignet sich nicht als Auslöser: Er meldet sich nie von sich aus beim Handy. Damit beim Autostart auch die Route aufgezeichnet wird, braucht MotorWerk den Standortzugriff „Immer zulassen“ (Einstellungen › Berechtigungen).</p>';
+  openSheet('Autostart über Bluetooth', h);
 }
 
 /* ---------- Anzeigen ---------- */
@@ -236,7 +237,6 @@ $('#sheet').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
   if (d.dev !== undefined) { N.setDevice(d.dev, d.n); loadState(); closeSheet(); renderHero(); renderSetup(); if (view === 'set') renderSettings(); toast(d.n + ' gewählt'); }
-  if (d.car !== undefined) { N.setCarBt(d.car, d.n); loadState(); closeSheet(); renderSettings(); if (d.car && !perms().bg) toast('Tipp: Standort „Immer zulassen“ für die Route'); }
   if (d.bt) N.btSettings();
   if (d.lescan) leSheet();
   if (d.le !== undefined) { clearInterval(leTimer); N.setDeviceLe(d.le, d.n); loadState(); closeSheet(); renderHero(); renderSetup(); if (view === 'set') renderSettings(); toast(d.n + ' gewählt'); }
@@ -250,9 +250,29 @@ $('#sheet').addEventListener('click', e => {
     saveCfg(); renderGauges(); closeSheet();
   }
   if (d.act === 'clearYes') { N.command('clear'); closeSheet(); toast('Fehlerspeicher wird gelöscht'); setTimeout(renderCar, 1500); }
+  if (d.act === 'mergeYes') {
+    const id = N.tripMerge([...sel].join(','));
+    closeSheet(); selMode = false; sel.clear(); renderTrips();
+    if (id) { toast('Fahrten zusammengelegt'); openTrip(id); } else toast('Zusammenlegen fehlgeschlagen');
+  }
+  if (d.act === 'shareImg') { closeSheet(); shareTripImage(); }
+  if (d.act === 'shareTxt') { closeSheet(); N.share('MotorWerk Fahrt', tripText()); }
+  if (d.act === 'shareCsv') { closeSheet(); N.tripExport(String(tv.id)); }
+  if (d.act === 'splitJump') { const r = $('#splitRange'); if (r) { r.value = d.t; splitInfo(); } }
+  if (d.act === 'splitYes') {
+    const at = +$('#splitRange').value, id = tv.id;
+    if (N.tripSplit(String(id), at)) { closeSheet(); $('#tripView').hidden = true; renderTrips(); toast('Fahrt aufgeteilt'); }
+    else toast('Aufteilen an dieser Stelle nicht möglich');
+  }
   if (d.act === 'delTrip') { N.tripDelete(d.id); closeSheet(); $('#tripView').hidden = true; renderTrips(); toast('Fahrt gelöscht'); }
 });
 $('#sheet').addEventListener('change', e => {
+  if (e.target.dataset.carsw) {
+    const list = [...document.querySelectorAll('#sheet [data-carsw]:checked')].map(x => ({a: x.dataset.carsw, n: x.dataset.n}));
+    N.setCarBtList(JSON.stringify(list)); loadState(); if (view === 'set') renderSettings();
+    if (list.length && !perms().bg) toast('Tipp: Standort „Immer zulassen“ für die Route');
+    return;
+  }
   const id = e.target.dataset.tile; if (!id) return;
   if (e.target.checked) cfg.tiles.push({id, s: 'bogen'}); else cfg.tiles = cfg.tiles.filter(t => t.id !== id);
   saveCfg(); renderGauges();
@@ -268,24 +288,54 @@ function renderTrips() {
   const km = done.reduce((a, t) => a + (t.dist || 0), 0), fuel = done.reduce((a, t) => a + (t.fuel || 0), 0);
   $('#tripStats').innerHTML = `<div>${done.length}<small>Fahrten</small></div><div>${de(km, km < 100 ? 1 : 0)}<small>km gesamt</small></div><div>${km > 1 && fuel > 0 ? de(fuel / km * 100, 1) : '–'}<small>l/100 km im Schnitt</small></div>`;
   $('#tripNow').innerHTML = cur ? `<div class="trip now"><div class="l"><div class="n">Fahrt läuft</div><div class="p">${dur(cur.dur)} · bis ${de(cur.vmax)} km/h${cur.demo ? ' · Demo' : ''}</div></div><div class="r">${de(cur.dist, 1)}<small>km</small></div><button class="btn small" id="tripStop">Beenden</button></div>` : '';
-  $('#tripList').innerHTML = done.length ? done.map(t => `<div class="trip" data-id="${t.id}"><div class="l"><div class="n">${tDate(t.id)}</div><div class="p">${dur(t.dur)} · ⌀ ${de(t.vavg)} km/h${t.kv != null ? ' · ' + de(t.kv, 1) + ' l/100' : ''}${t.demo ? ' · Demo' : ''}${t.done === false ? ' · unvollständig' : ''}</div></div><div class="r">${de(t.dist, 1)}<small>km</small></div></div>`).join('')
+  const ids = new Set(done.map(t => String(t.id)));
+  [...sel].forEach(x => { if (!ids.has(x)) sel.delete(x); });
+  if (done.length < 2) selMode = false;
+  let h = '';
+  if (done.length >= 2) h += selMode
+    ? '<p class="hint" style="margin-top:14px">Tippe die Abschnitte an, die zusammengehören. Die Reihenfolge richtet sich nach der Uhrzeit.</p>'
+    : '<div class="live-foot" style="margin-top:14px"><button class="btn" id="tripSel">Fahrten zusammenlegen</button></div>';
+  h += done.length ? done.map(t => `<div class="trip${selMode && sel.has(String(t.id)) ? ' picked' : ''}" data-id="${t.id}">${selMode ? '<span class="ck"></span>' : ''}<div class="l"><div class="n">${tDate(t.id)}</div><div class="p">${dur(t.dur)} · ⌀ ${de(t.vavg)} km/h${t.kv != null ? ' · ' + de(t.kv, 1) + ' l/100' : ''}${t.parts > 1 ? ' · ' + t.parts + ' Abschnitte' : ''}${t.demo ? ' · Demo' : ''}${t.done === false ? ' · unvollständig' : ''}</div></div><div class="r">${de(t.dist, 1)}<small>km</small></div></div>`).join('')
     : (cur ? '' : '<div class="empty">Noch keine Fahrt.<br>Sobald der Adapter verbunden ist und der Motor läuft, zeichnet MotorWerk von selbst auf.</div>');
+  if (selMode) {
+    const pick = done.filter(t => sel.has(String(t.id)));
+    const pk = pick.reduce((a, t) => a + (t.dist || 0), 0);
+    h += `<div class="selbar"><button class="btn" id="selCancel">Abbrechen</button><button class="btn solid" id="selGo" ${pick.length >= 2 ? '' : 'disabled'}>${pick.length >= 2 ? pick.length + ' zusammenlegen · ' + de(pk, 1) + ' km' : 'Mindestens 2 wählen'}</button></div>`;
+  }
+  $('#tripList').innerHTML = h;
+}
+let selMode = false;
+const sel = new Set();
+function mergeAsk() {
+  const pick = trips.filter(t => sel.has(String(t.id))).sort((a, b) => a.id - b.id);
+  if (pick.length < 2) return;
+  const km = pick.reduce((a, t) => a + (t.dist || 0), 0), sec = pick.reduce((a, t) => a + (t.dur || 0), 0);
+  openSheet('Fahrten zusammenlegen?', `<p>Aus ${pick.length} Abschnitten wird eine Fahrt mit ${de(km, 1)} km und ${dur(sec)} Fahrzeit.</p>` +
+    pick.map(t => `<div class="mon"><span>${tDate(t.id)}</span><span>${de(t.dist, 1)} km · ${dur(t.dur)}</span></div>`).join('') +
+    '<p class="hint">Pausen zwischen den Abschnitten zählen nicht zur Fahrzeit. Du kannst die Fahrt später wieder aufteilen.</p><button class="btn solid wide" data-act="mergeYes">Zusammenlegen</button>');
 }
 $('#tripNow').addEventListener('click', e => { if (e.target.id === 'tripStop') { N.command('tripStop'); toast('Fahrt wird beendet'); setTimeout(() => { loadState(); renderTrips(); }, 1200); } });
-$('#tripList').addEventListener('click', e => { const r = e.target.closest('.trip'); if (r) openTrip(r.dataset.id); });
+$('#tripList').addEventListener('click', e => {
+  if (e.target.id === 'tripSel') { selMode = true; sel.clear(); return renderTrips(); }
+  if (e.target.id === 'selCancel') { selMode = false; sel.clear(); return renderTrips(); }
+  if (e.target.id === 'selGo') return mergeAsk();
+  const r = e.target.closest('.trip'); if (!r) return;
+  if (selMode) { const id = r.dataset.id; if (sel.has(id)) sel.delete(id); else sel.add(id); return renderTrips(); }
+  openTrip(r.dataset.id);
+});
 
 let tv = null, tvSeries = 'v';
 const SERIES = [['v', 'Tempo', 'km/h', 0], ['rpm', 'Drehzahl', 'U/min', 0], ['load', 'Last', '%', 0], ['thr', 'Drossel', '%', 0], ['cool', 'Kühlmittel', '°C', 0], ['lph', 'Verbrauch', 'l/h', 1]];
 function openTrip(id) {
   tv = J(() => N.trip(String(id)), null); if (!tv || !tv.id) return toast('Fahrt nicht lesbar');
-  $('#tvKicker').textContent = 'Fahrt' + (tv.demo ? ' · Demo' : '');
+  $('#tvKicker').textContent = 'Fahrt' + (tv.parts > 1 ? ' · ' + tv.parts + ' Abschnitte' : '') + (tv.demo ? ' · Demo' : '');
   let h = `<div class="tv-t">${de(tv.dist, 1)} km</div><div class="tv-s">${tDate(tv.id)} – ${new Date(tv.end).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'})}</div>`;
   h += tv.gps ? '<canvas id="route"></canvas><div class="osm">Karte © OpenStreetMap-Mitwirkende · Farbe = Tempo</div>' : '<div class="hint">Für diese Fahrt gibt es keine Route (kein Standort).</div>';
   h += `<div class="kv"><div>${dur(tv.dur)}<small>Dauer</small></div><div>${de(tv.vavg)}<small>⌀ km/h in Fahrt</small></div><div>${de(tv.vmax)}<small>max. km/h</small></div>` +
     `<div>${tv.kv != null ? de(tv.kv, 1) : '–'}<small>l/100 km</small></div><div>${de(tv.fuel, 2)}<small>Liter</small></div><div>${de(tv.rpmMax)}<small>max. U/min</small></div>` +
     `<div>${tv.brakes}<small>starkes Bremsen</small></div><div>${tv.accels}<small>starkes Beschleunigen</small></div><div>${dur(tv.idle || 0)}<small>Standzeit</small></div></div>`;
   h += '<div class="sec"><h2>Verlauf</h2><div class="chips" id="tvChips">' + SERIES.map(s => `<button class="chip ${s[0] === tvSeries ? 'on' : ''}" data-ser="${s[0]}">${s[1]}</button>`).join('') + '</div><canvas id="chart"></canvas><div class="chart-cap" id="chartCap"></div></div>';
-  h += `<div class="live-foot"><button class="btn" id="tvExport">Als CSV teilen</button><button class="btn danger" id="tvDelete">Löschen</button></div>`;
+  h += `<div class="live-foot"><button class="btn solid" id="tvShare">Teilen</button><button class="btn" id="tvSplit">Aufteilen</button><button class="btn danger" id="tvDelete">Löschen</button></div>`;
   h += '<p class="hint">Verbrauch und Liter sind aus den Motordaten berechnet und können vom Bordcomputer abweichen.</p>';
   $('#tvBody').innerHTML = h; $('#tripView').hidden = false; $('#tvBody').scrollTop = 0;
   requestAnimationFrame(() => { drawRoute(); drawChart(); });
@@ -294,9 +344,97 @@ $('#tvClose').addEventListener('click', () => $('#tripView').hidden = true);
 $('#tvBody').addEventListener('click', e => {
   const c = e.target.closest('[data-ser]');
   if (c) { tvSeries = c.dataset.ser; $$('#tvChips .chip').forEach(x => x.classList.toggle('on', x === c)); drawChart(); }
-  if (e.target.id === 'tvExport') N.tripExport(String(tv.id));
+  if (e.target.id === 'tvShare') openSheet('Fahrt teilen', '<p>Wie möchtest du die Fahrt weitergeben?</p>' +
+    row('Als Bild', 'Karte mit Route und den wichtigsten Zahlen', '<button class="btn" data-act="shareImg">Teilen</button>') +
+    row('Als Text', 'Kurze Zusammenfassung für den Messenger', '<button class="btn" data-act="shareTxt">Teilen</button>') +
+    row('Als CSV-Datei', 'Alle Messpunkte für Excel und Co.', '<button class="btn" data-act="shareCsv">Teilen</button>'));
+  if (e.target.id === 'tvSplit') splitSheet();
   if (e.target.id === 'tvDelete') openSheet('Fahrt löschen?', `<p>Die Fahrt vom ${tDate(tv.id)} wird endgültig gelöscht.</p><button class="btn solid wide" data-act="delTrip" data-id="${tv.id}">Löschen</button>`);
 });
+function tripText() {
+  const L = ['MotorWerk – Fahrt vom ' + tDate(tv.id), de(tv.dist, 1) + ' km in ' + dur(tv.dur), '⌀ ' + de(tv.vavg) + ' km/h · max. ' + de(tv.vmax) + ' km/h'];
+  if (tv.kv != null) L.push('Verbrauch ' + de(tv.kv, 1) + ' l/100 km (' + de(tv.fuel, 2) + ' l)');
+  L.push('Max. Drehzahl ' + de(tv.rpmMax) + ' U/min', 'Starkes Bremsen ' + tv.brakes + ' · starkes Beschleunigen ' + tv.accels);
+  return L.join('\n');
+}
+function shareTripImage() {
+  const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d'), F = (w, px) => `${w} ${px}px Manrope, system-ui, sans-serif`;
+  const acc = (getComputedStyle(document.documentElement).getPropertyValue('--acc') || '#e8b04b').trim();
+  x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+  x.textBaseline = 'alphabetic'; x.fillStyle = '#fff'; x.font = F(300, 40); x.fillText('MotorWerk', 70, 110);
+  x.fillStyle = '#7d7d7d'; x.font = F(400, 30); x.textAlign = 'right'; x.fillText(tDate(tv.id), W - 70, 110); x.textAlign = 'left';
+  x.fillStyle = '#fff'; x.font = F(200, 170); x.fillText(de(tv.dist, 1), 62, 320);
+  const kw = x.measureText(de(tv.dist, 1)).width; x.fillStyle = '#c9c9c9'; x.font = F(300, 54); x.fillText('km', 62 + kw + 20, 320);
+  let y = 390;
+  const pts = []; (tv.lat || []).forEach((la, i) => { if (la != null && tv.lon[i] != null) pts.push([la, tv.lon[i], tv.v[i]]); });
+  if (pts.length > 1) {
+    const bx = 70, by = y, bw = W - 140, bh = 520, pad = 50;
+    const mx = lo => (lo + 180) / 360, my = la => { const q = Math.sin(la * Math.PI / 180); return .5 - Math.log((1 + q) / (1 - q)) / (4 * Math.PI); };
+    let x0 = 1, x1 = 0, y0 = 1, y1 = 0;
+    pts.forEach(p => { const a = mx(p[1]), b = my(p[0]); x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); });
+    const sc = Math.min((bw - 2 * pad) / Math.max(x1 - x0, 1e-9), (bh - 2 * pad) / Math.max(y1 - y0, 1e-9));
+    const X = lo => bx + bw / 2 + (mx(lo) - (x0 + x1) / 2) * sc, Y = la => by + bh / 2 + (my(la) - (y0 + y1) / 2) * sc;
+    x.strokeStyle = '#1c1c1c'; x.lineWidth = 2; x.strokeRect(bx, by, bw, bh);
+    x.lineCap = 'round'; x.lineJoin = 'round'; x.lineWidth = 8;
+    for (let i = 1; i < pts.length; i++) { x.strokeStyle = speedCol(pts[i][2]); x.beginPath(); x.moveTo(X(pts[i - 1][1]), Y(pts[i - 1][0])); x.lineTo(X(pts[i][1]), Y(pts[i][0])); x.stroke(); }
+    const dot = (p, f) => { x.fillStyle = '#000'; x.beginPath(); x.arc(X(p[1]), Y(p[0]), 16, 0, 7); x.fill(); x.fillStyle = f; x.beginPath(); x.arc(X(p[1]), Y(p[0]), 10, 0, 7); x.fill(); };
+    dot(pts[0], '#fff'); dot(pts[pts.length - 1], acc);
+    y += bh + 90;
+  } else y += 60;
+  const cells = [[dur(tv.dur), 'Dauer'], [de(tv.vavg), '⌀ km/h in Fahrt'], [de(tv.vmax), 'max. km/h'], [tv.kv != null ? de(tv.kv, 1) : '–', 'l/100 km'], [de(tv.fuel, 2), 'Liter'], [de(tv.rpmMax), 'max. U/min']];
+  cells.forEach((c, i) => {
+    const cx = 70 + (i % 3) * ((W - 140) / 3), cy = y + Math.floor(i / 3) * 170;
+    x.fillStyle = '#fff'; x.font = F(200, 64); x.fillText(c[0], cx, cy);
+    x.fillStyle = '#7d7d7d'; x.font = F(400, 28); x.fillText(c[1], cx, cy + 46);
+  });
+  x.fillStyle = acc; x.beginPath(); x.arc(76, H - 78, 7, 0, 7); x.fill();
+  x.fillStyle = '#7d7d7d'; x.font = F(400, 26); x.fillText('aufgezeichnet mit MotorWerk', 100, H - 69);
+  const d = new Date(+tv.id), nm = 'motorwerk-fahrt-' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0') + '.png';
+  N.shareImage(cv.toDataURL('image/png').split(',')[1], nm, tripText());
+}
+/* Aufteilen: Stelle wählen, Vorschau der beiden Teile */
+function splitPoints() {
+  const t = tv.t || [], v = tv.v || [], out = [];
+  for (let i = 1; i < t.length; i++) if (t[i] - t[i - 1] > 8 && tv.parts > 1) out.push({t: t[i], l: 'Nahtstelle ' + (out.length + 1)});
+  let best = null, start = -1;
+  for (let i = 0; i <= t.length; i++) {
+    const still = i < t.length && v[i] != null && v[i] < 1;
+    if (still && start < 0) start = i;
+    if (!still && start >= 0) { const len = t[i - 1] - t[start]; if (len >= 60 && start > 2 && i < t.length - 2 && (!best || len > best.len)) best = {len, t: Math.round((t[start] + t[i - 1]) / 2)}; start = -1; }
+  }
+  if (best) out.push({t: best.t, l: 'Längste Standzeit (' + dur(best.len) + ')'});
+  return out.slice(0, 4);
+}
+function splitSheet() {
+  const t = tv.t || []; if (t.length < 12) return toast('Diese Fahrt ist zu kurz zum Aufteilen');
+  const max = t[t.length - 1], pts = splitPoints();
+  openSheet('Fahrt aufteilen', '<p>Schiebe den Regler an die Stelle, an der die Fahrt getrennt werden soll.</p>' +
+    `<input type="range" id="splitRange" min="${Math.ceil(t[5])}" max="${Math.floor(t[t.length - 6])}" value="${pts.length ? pts[0].t : Math.round(max / 2)}" step="1">` +
+    '<div id="splitInfo"></div>' +
+    (pts.length ? '<div class="fb-l">Vorschläge</div><div class="chips">' + pts.map(p => `<button class="chip" data-act="splitJump" data-t="${p.t}">${p.l}</button>`).join('') + '</div>' : '') +
+    '<p class="hint">Aus einer Fahrt werden zwei. Mit „Fahrten zusammenlegen“ lässt sich das wieder rückgängig machen.</p><button class="btn solid wide" data-act="splitYes">Hier aufteilen</button>');
+  splitInfo();
+}
+function splitInfo() {
+  const at = +$('#splitRange').value, t = tv.t, v = tv.v;
+  const step = t[t.length - 1] / t.length;
+  const part = (a, b) => {
+    let km = 0, sec = 0;
+    for (let i = 1; i < t.length; i++) {
+      if (t[i] <= a || t[i] > b) continue;
+      let dt = t[i] - t[i - 1];
+      if (dt > step * 3 + 8) dt = step;   // Nahtstelle
+      sec += dt; if (v[i] != null) km += v[i] * dt / 3600;
+    }
+    return [km, sec];
+  };
+  const A = part(-1, at), B = part(at, 1e12), tot = (A[0] + B[0]) || 1, f = (tv.dist || 0) / tot;
+  $('#splitInfo').innerHTML = `<div class="mon"><span>Teil 1</span><span>ca. ${de(A[0] * f, 1)} km · ${dur(A[1])}</span></div><div class="mon"><span>Teil 2</span><span>ca. ${de(B[0] * f, 1)} km · ${dur(B[1])}</span></div>` +
+    (tv.parts > 1 ? '' : `<div class="mon"><span>Trennung um</span><span>${new Date(+tv.id + at * 1000).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'})} Uhr</span></div>`);
+  drawChart(at);
+}
+document.addEventListener('input', e => { if (e.target.id === 'splitRange') splitInfo(); });
 function prep(cv) { const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1; cv.width = r.width * d; cv.height = r.height * d; const x = cv.getContext('2d'); x.scale(d, d); return [x, r.width, r.height]; }
 const speedCol = v => v == null ? '#7d7d7d' : v < 30 ? '#7cc08a' : v < 70 ? '#e8d04b' : v < 110 ? '#e8b04b' : '#e5674f';
 function drawRoute() {
@@ -338,7 +476,7 @@ function drawRoute() {
     img.src = `https://tile.openstreetmap.org/${z}/${((tx % n) + n) % n}/${ty}.png`;
   }
 }
-function drawChart() {
+function drawChart(mark) {
   const cv = $('#chart'); if (!cv || !tv) return;
   const [x, W, H] = prep(cv);
   const s = SERIES.find(q => q[0] === tvSeries), ys = tv[s[0]] || [], ts = tv.t || [];
@@ -352,6 +490,7 @@ function drawChart() {
   let pen = false;
   ys.forEach((v, i) => { if (v == null) { pen = false; return; } const px = ts[i] / t1 * W, py = H - 6 - (v - min) / (max - min || 1) * (H - 12); if (pen) x.lineTo(px, py); else x.moveTo(px, py); pen = true; });
   x.stroke();
+  if (mark != null) { const mx = mark / t1 * W; x.strokeStyle = '#fff'; x.lineWidth = 1.2; x.setLineDash([4, 4]); x.beginPath(); x.moveTo(mx, 0); x.lineTo(mx, H); x.stroke(); x.setLineDash([]); }
   const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
   $('#chartCap').innerHTML = `<span>⌀ ${de(avg, s[3])} ${s[2]}</span><span>max. ${de(max, s[3])} ${s[2]}</span><span>${dur(t1)}</span>`;
 }
@@ -370,6 +509,8 @@ function renderCar() {
   h += row('Standard-Signale', st.s === 2 ? st.nsup + ' vom Motorsteuergerät gemeldet' : '–', '');
   h += '<div class="sec-t">Adapter</div>';
   h += row(st.demo ? 'Demo-Fahrzeug' : (st.devName || 'Kein Adapter gewählt'), st.adapter || (st.dev || ''), '');
+  h += '<div class="sec-t">Hilfe bei fehlenden Werten</div>';
+  h += row('Diagnoseprotokoll', 'Erst verbinden und ein, zwei Minuten laufen lassen, dann teilen', '<button class="btn" id="diagBtn">Teilen</button>');
   $('#carBody').innerHTML = h;
 }
 function renderCodes() {
@@ -440,6 +581,7 @@ $('#carBody').addEventListener('click', e => {
   if (id === 'dtcRead') { N.command('dtc'); e.target.disabled = true; e.target.textContent = 'Lese …'; setTimeout(renderCar, 1800); setTimeout(renderCar, 4000); }
   if (id === 'dtcClear') openSheet('Fehlerspeicher löschen?', '<p>Das löscht alle gespeicherten Abgas-Fehlercodes und schaltet die Motorkontrollleuchte aus.</p><ul class="ds"><li>Die Ursache bleibt – der Code kommt wieder, wenn der Fehler noch besteht.</li><li>Die Bereitschaftsmonitore werden zurückgesetzt. Kurz vor der Abgasuntersuchung besser nicht löschen.</li><li>Motor aus, Zündung an.</li></ul><button class="btn solid wide" data-act="clearYes">Jetzt löschen</button>');
   if (id === 'scanGo') { mapSel = null; N.command('scan'); toast('Scan gestartet'); setTimeout(renderCar, 600); }
+  if (id === 'diagBtn') N.diagShare();
   if (id === 'scanStop') { N.command('scanStop'); setTimeout(renderCar, 500); }
   const f = e.target.closest('[data-f]'); if (f) { sigFilter = f.dataset.f; renderSig(); }
   const a = e.target.closest('[data-add]');
@@ -472,7 +614,8 @@ function renderSettings() {
   h += '<div class="sec-t">Verbindung</div>';
   h += row('Adapter', st.devName ? esc(st.devName) + (st.le ? ' · Bluetooth LE' : '') : 'Noch keiner gewählt', '<button class="btn" data-act="dev">Wählen</button>');
   h += row('Beim Öffnen verbinden', 'Verbindet sich von selbst, wenn du die App öffnest', sw('autoConnect', ui.autoConnect));
-  h += row('Autostart über Auto-Bluetooth', st.carBtName ? 'Startet, wenn sich das Handy mit „' + esc(st.carBtName) + '“ verbindet' : 'Aus – verbindet beim Öffnen der App und beim Start von Android Auto', '<button class="btn" data-act="carBt">Wählen</button>');
+  const cb = st.carBtList || [];
+  h += row('Autostart über Bluetooth', cb.length ? 'Startet, wenn sich das Handy verbindet mit: ' + cb.map(d => esc(d.n)).join(', ') : 'Aus – verbindet beim Öffnen der App und beim Start von Android Auto', '<button class="btn" data-act="carBt">Wählen</button>');
   h += row('Demo-Modus', 'Gedachtes Auto statt Adapter – zum Ausprobieren', sw('demo', !!st.demo));
   h += row('Bildschirm anlassen', 'Solange die Live-Seite offen und der Adapter verbunden ist', sw('keepOn', ui.keepOn));
   h += '<div class="sec-t">Android Auto</div>';
@@ -496,6 +639,7 @@ function renderSettings() {
   h += '<div class="sec-t">Info &amp; Hilfe</div>';
   h += row('Neuigkeiten', 'Was sich in den letzten Versionen getan hat', '<button class="btn" data-act="news">Ansehen</button>');
   h += row('Einführung', 'Was MotorWerk alles kann', '<button class="btn" data-act="intro">Ansehen</button>');
+  h += row('Diagnoseprotokoll', 'Mitschnitt des Adapter-Dialogs – hilft, wenn Werte fehlen', '<button class="btn" data-act="diag">Teilen</button>');
   h += row('Feedback', 'Lob, Fehler oder Wünsche teilen', '<button class="btn" data-act="fb">Senden</button>');
   h += row('Datenschutz', 'Kein Konto, kein Tracking, keine Datenweitergabe', '<button class="btn" data-act="priv">Lesen</button>');
   h += `<div class="foot">MotorWerk ${VER}<br>${N ? esc(N.deviceInfo()) : ''}</div>`;
@@ -523,6 +667,7 @@ $('#settings').addEventListener('click', e => {
     case 'relaunch': return N && N.allowOverlay();
     case 'news': return openNews(NEWS.slice(0, 6), 'Neuigkeiten');
     case 'intro': return openNews(INTRO, 'Einführung');
+    case 'diag': return N && N.diagShare();
     case 'fb': return openFeedback();
     case 'priv': return openSheet('Datenschutz', PRIVACY);
   }
@@ -554,6 +699,9 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. Neue Versionen findet MotorWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.2', art: 'plug', t: 'Autostart mit mehreren Geräten', p: 'Unter Einstellungen › Autostart über Bluetooth kannst du jetzt mehrere Geräte wählen, etwa die Freisprechanlagen von zwei Autos. Verbindet sich das Handy mit einem davon, startet MotorWerk.'},
+  {v: '1.2', art: 'trip', t: 'Fahrten zusammenlegen, aufteilen, teilen', p: 'Wurde eine Strecke in mehrere Abschnitte zerlegt? Unter Fahrten › „Fahrten zusammenlegen“ machst du wieder eine daraus. In der Fahrt selbst gibt es „Aufteilen“ und „Teilen“ – als Bild, Text oder CSV.'},
+  {v: '1.2', art: 'gauges', t: 'Mehr Werte und ein Protokoll', p: 'MotorWerk fragt jetzt alle gewählten Signale direkt ab, statt sich auf die Liste eines einzelnen Steuergeräts zu verlassen. Fehlt trotzdem etwas: Einstellungen › Diagnoseprotokoll › Teilen.'},
   {v: '1.1', art: 'plug', t: 'Bluetooth LE und Adapter-Test', p: 'MotorWerk findet jetzt auch Adapter, die per Bluetooth LE verbunden werden. Der neue Adapter-Test zeigt in einer halben Minute, ob ein Adapter die Standardbefehle versteht. Unter Adapter wählen › LE-Adapter suchen.'},
   {v: '1.1', art: 'car', t: 'Updates fürs Auto', p: 'Im Update-Fenster gibt es „Nur herunterladen“. So bleibt MotorWerk nach einem Update in Android Auto sichtbar. Die Anleitung in den Einstellungen erklärt den Weg.'},
   {v: '1.0', art: 'logo', t: 'MotorWerk ist da', p: 'Live-Anzeigen am Handy und in Android Auto, Fehlercodes mit Klartext, automatische Fahrten mit Route und die Signalkarte. Mit Demo-Modus zum Ausprobieren ohne Adapter.'}
@@ -597,7 +745,7 @@ window.onPerms = () => { loadState(); renderHero(); renderSetup(); if (view === 
 const FB = {
   type: ['Lob', 'Fehler', 'Idee / Wunsch', 'Frage'],
   area: ['Verbindung', 'Live-Anzeigen', 'Android Auto', 'Fehlercodes', 'Fahrten', 'Signalkarte', 'Otto', 'Updates', 'Design', 'Sonstiges'],
-  quick: ['Adapter verbindet nicht', 'LE-Adapter wird nicht gefunden', 'Verbindung bricht ab', 'Werte fehlen oder stimmen nicht', 'Android Auto zeigt die App nicht', 'Anzeige im Auto ruckelt', 'Fahrt wurde nicht aufgezeichnet', 'Route fehlt', 'Fehlercode ohne Beschreibung', 'Update klappt nicht', 'Gefällt mir sehr']
+  quick: ['Adapter verbindet nicht', 'Werte bleiben leer', 'LE-Adapter wird nicht gefunden', 'Verbindung bricht ab', 'Werte fehlen oder stimmen nicht', 'Android Auto zeigt die App nicht', 'Anzeige im Auto ruckelt', 'Fahrt wurde nicht aufgezeichnet', 'Route fehlt', 'Fehlercode ohne Beschreibung', 'Update klappt nicht', 'Gefällt mir sehr']
 };
 const fbSel = {type: 'Lob', area: new Set(), quick: new Set(), rate: 0};
 function fbRender() {

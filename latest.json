@@ -1,11 +1,11 @@
 {
  "app": "MotorWerk",
  "package": "de.hitzler.motorwerk",
- "version": "1.1",
- "versionCode": 1001,
- "url": "https://raw.githubusercontent.com/catcar727/MotorWerk/main/apk/motorwerk-1.1-release.apk",
- "size": 2279785,
- "sha256": "463cc4685590285a02f6fc57cf5ed382f8573992f1073002b481777bf7d9dc3b",
- "date": "2026-12-11",
- "notes": "Neu: Adapter per Bluetooth LE suchen und verbinden, Adapter-Test, Update „Nur herunterladen“ (damit MotorWerk in Android Auto sichtbar bleibt), korrigierte Android-Auto-Anleitung."
+ "version": "1.2",
+ "versionCode": 1002,
+ "url": "https://raw.githubusercontent.com/catcar727/MotorWerk/main/apk/motorwerk-1.2-release.apk",
+ "size": 2288629,
+ "sha256": "97868125a1e941e8769f1507a25bfa5b2327cf6132d43818283c984d49ed7c80",
+ "date": "2026-12-28",
+ "notes": "Neu: Fahrten zusammenlegen und aufteilen, Fahrt als Bild, Text oder CSV teilen, Diagnoseprotokoll zum Teilen, Autostart mit mehreren Bluetooth-Geräten. Behoben: Signale werden direkt abgefragt, auch wenn mehrere Steuergeräte antworten."
 }

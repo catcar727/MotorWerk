@@ -1,3 +1,11 @@
+MotorWerk 1.2
+- Fahrten zusammenlegen (mehrere Abschnitte zu einer Fahrt) und aufteilen
+- Fahrt teilen: Bild, Text, CSV
+- Diagnoseprotokoll (Mitschnitt des Adapter-Dialogs, Zähler je Signal) zum Teilen
+- Autostart über mehrere Bluetooth-Geräte
+- Unterstützte Signale: Bitmasken aller Steuergeräte vereinigt; gewählte Signale werden immer probiert und pausieren nur ohne Antwort
+- Behoben: Dialoge aus der Fahrt-Ansicht lagen hinter der Ansicht
+
 MotorWerk 1.1
 - Bluetooth LE: Adapter suchen, wählen, Adapter-Test mit Bericht zum Teilen
 - Update: „Nur herunterladen“ in den Ordner Downloads

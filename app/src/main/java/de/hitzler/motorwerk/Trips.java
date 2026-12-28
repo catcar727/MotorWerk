@@ -158,6 +158,143 @@ public final class Trips {
         try { return Double.parseDouble(s); } catch (Exception e) { return JSONObject.NULL; }
     }
 
+    private static double d(String x) {
+        if (x == null || x.isEmpty()) return Double.NaN;
+        try { return Double.parseDouble(x); } catch (Exception e) { return Double.NaN; }
+    }
+
+    private static List<String[]> rows(File csv) {
+        List<String[]> rows = new ArrayList<>();
+        try (BufferedReader r = new BufferedReader(new FileReader(csv))) {
+            String l = r.readLine();
+            while ((l = r.readLine()) != null) { String[] c = l.split(",", -1); if (c.length >= 9) rows.add(c); }
+        } catch (Exception ignored) {}
+        return rows;
+    }
+
+    /** Rechnet die Zusammenfassung aus den Messpunkten neu (für zusammengelegte und aufgeteilte Fahrten). */
+    static JSONObject summarize(List<String[]> rows, long id, long end, boolean demo, int parts) {
+        double dist = 0, fuel = 0, vmax = 0, rpmMax = 0, tempMax = Double.NaN, lastV = Double.NaN, prevT = -1, lastEvent = -10, durS = 0, moving = 0, idle = 0;
+        int brakes = 0, accels = 0, gps = 0;
+        for (String[] c : rows) {
+            double t = d(c[0]);
+            double gap = prevT < 0 ? 1 : t - prevT;
+            boolean joint = gap > 8 || gap < 0;     // Nahtstelle zwischen zusammengelegten Abschnitten
+            double dt = joint ? 1 : Math.min(5, gap);
+            prevT = t;
+            durS += dt;
+            double v = d(c[3]), rpm = d(c[4]), cool = d(c[7]), lph = d(c[8]);
+            if (joint) lastV = Double.NaN;
+            if (!Double.isNaN(v)) {
+                dist += v * dt / 3600.0;
+                if (v > vmax) vmax = v;
+                if (v > 1) moving += dt; else idle += dt;
+                if (!Double.isNaN(lastV) && dt > 0.3 && t - lastEvent > 3) {
+                    double a = (v - lastV) / 3.6 / dt;
+                    if (a < -3.5) { brakes++; lastEvent = t; } else if (a > 3.0) { accels++; lastEvent = t; }
+                }
+                lastV = v;
+            }
+            if (!Double.isNaN(rpm) && rpm > rpmMax) rpmMax = rpm;
+            if (!Double.isNaN(cool) && (Double.isNaN(tempMax) || cool > tempMax)) tempMax = cool;
+            if (!Double.isNaN(lph)) fuel += lph * dt / 3600.0;
+            if (!c[1].isEmpty() && !c[2].isEmpty()) gps++;
+        }
+        JSONObject o = new JSONObject();
+        try {
+            o.put("id", id); o.put("end", end); o.put("done", true); o.put("demo", demo);
+            o.put("dur", Math.round(durS)); o.put("dist", Math.round(dist * 100) / 100.0);
+            o.put("vmax", Math.round(vmax)); o.put("vavg", moving > 0 ? Math.round(dist / (moving / 3600.0)) : 0);
+            o.put("rpmMax", Math.round(rpmMax)); o.put("fuel", Math.round(fuel * 100) / 100.0);
+            o.put("kv", dist > 0.3 && fuel > 0 ? Math.round(fuel / dist * 1000) / 10.0 : JSONObject.NULL);
+            o.put("brakes", brakes); o.put("accels", accels); o.put("idle", Math.round(idle));
+            o.put("gps", gps > 5); o.put("points", rows.size());
+            o.put("tempMax", Double.isNaN(tempMax) ? JSONObject.NULL : Math.round(tempMax));
+            if (parts > 1) o.put("parts", parts);
+        } catch (Exception ignored) {}
+        return o;
+    }
+
+    private static void write(File dir, long id, List<String[]> rows, JSONObject sum) throws Exception {
+        File tmp = new File(dir, id + ".csv.tmp");
+        try (BufferedWriter w = new BufferedWriter(new FileWriter(tmp))) {
+            w.write(HEAD); w.newLine();
+            for (String[] c : rows) { w.write(String.join(",", c)); w.newLine(); }
+        }
+        File csv = new File(dir, id + ".csv");
+        csv.delete();
+        if (!tmp.renameTo(csv)) throw new Exception("Datei ließ sich nicht schreiben");
+        try (FileWriter fw = new FileWriter(new File(dir, id + ".json"))) { fw.write(sum.toString()); }
+    }
+
+    /** Legt mehrere Fahrten zeitlich sortiert zu einer zusammen. Liefert die Kennung der neuen Fahrt oder 0. */
+    public static synchronized long merge(File dir, long[] ids) {
+        try {
+            if (ids.length < 2) return 0;
+            long[] s = ids.clone();
+            Arrays.sort(s);
+            List<String[]> all = new ArrayList<>();
+            boolean demo = true;
+            long end = 0;
+            int parts = 0;
+            double offset = 0;
+            for (long id : s) {
+                List<String[]> r = rows(new File(dir, id + ".csv"));
+                if (r.isEmpty()) continue;
+                JSONObject o;
+                try { o = new JSONObject(read(new File(dir, id + ".json"))); } catch (Exception e) { o = new JSONObject(); }
+                if (!o.optBoolean("demo", false)) demo = false;
+                parts += Math.max(1, o.optInt("parts", 1));
+                end = Math.max(end, o.optLong("end", id));
+                double first = d(r.get(0)[0]), last = first;
+                for (String[] c : r) {
+                    double t = d(c[0]);
+                    last = t;
+                    String[] n = c.clone();
+                    n[0] = String.valueOf(Math.round(offset + (t - first)));
+                    all.add(n);
+                }
+                offset += (last - first) + 10;   // 10 s Abstand markiert die Nahtstelle
+            }
+            if (all.isEmpty()) return 0;
+            long id = s[0];
+            write(dir, id, all, summarize(all, id, end, demo, parts));
+            for (int i = 1; i < s.length; i++) delete(dir, s[i]);
+            return id;
+        } catch (Exception e) { return 0; }
+    }
+
+    /** Teilt eine Fahrt bei Sekunde at in zwei Fahrten. */
+    public static synchronized boolean split(File dir, long id, double at) {
+        try {
+            List<String[]> r = rows(new File(dir, id + ".csv"));
+            JSONObject o;
+            try { o = new JSONObject(read(new File(dir, id + ".json"))); } catch (Exception e) { o = new JSONObject(); }
+            List<String[]> a = new ArrayList<>(), b = new ArrayList<>();
+            double bFirst = Double.NaN;
+            for (String[] c : r) {
+                double t = d(c[0]);
+                if (t < at) a.add(c);
+                else {
+                    if (Double.isNaN(bFirst)) bFirst = t;
+                    String[] n = c.clone();
+                    n[0] = String.valueOf(Math.round(t - bFirst));
+                    b.add(n);
+                }
+            }
+            if (a.size() < 5 || b.size() < 5) return false;
+            boolean demo = o.optBoolean("demo", false);
+            long end = o.optLong("end", id);
+            JSONObject sb = summarize(b, 0, end, demo, 1);
+            long idB = Math.max(id + 1, end - sb.optLong("dur") * 1000);
+            while (new File(dir, idB + ".csv").exists()) idB++;
+            sb.put("id", idB);
+            write(dir, idB, b, sb);
+            write(dir, id, a, summarize(a, id, idB, demo, 1));
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
     public static void delete(File dir, long id) {
         new File(dir, id + ".csv").delete();
         new File(dir, id + ".json").delete();

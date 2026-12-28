@@ -341,8 +341,8 @@ public class MainActivity extends Activity {
             }).start();
         }
 
-        @JavascriptInterface public void setCarBt(String addr, String name) {
-            Prefs.sp(MainActivity.this).edit().putString("carBt", addr).putString("carBtName", name).apply();
+        @JavascriptInterface public void setCarBtList(String json) {
+            try { Prefs.sp(MainActivity.this).edit().putString("carBtList", new JSONArray(json).toString()).apply(); } catch (Exception ignored) {}
         }
 
         @JavascriptInterface public void setDemo(boolean on) {
@@ -367,7 +367,7 @@ public class MainActivity extends Activity {
                 o.put("s", Hub.state); o.put("msg", Hub.msg); o.put("adapter", Hub.adapter); o.put("proto", Hub.protoName);
                 o.put("vin", Hub.vin); o.put("demo", Prefs.demo(MainActivity.this));
                 o.put("dev", Prefs.device(MainActivity.this)); o.put("devName", Prefs.deviceName(MainActivity.this)); o.put("le", Prefs.le(MainActivity.this));
-                o.put("carBt", Prefs.sp(MainActivity.this).getString("carBt", "")); o.put("carBtName", Prefs.sp(MainActivity.this).getString("carBtName", ""));
+                o.put("carBtList", Prefs.carBtList(MainActivity.this));
                 o.put("nsup", Hub.supported == null ? 0 : Hub.supported.size());
                 Trips.Live t = Hub.trip;
                 o.put("trip", t == null ? JSONObject.NULL : t.summary(false));
@@ -459,6 +459,74 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public void tripDelete(String id) {
             try { Trips.delete(Trips.dir(MainActivity.this), Long.parseLong(id)); } catch (Exception ignored) {}
+        }
+
+        /** ids: kommagetrennte Kennungen. Liefert die Kennung der zusammengelegten Fahrt oder "". */
+        @JavascriptInterface public String tripMerge(String ids) {
+            try {
+                String[] p = ids.split(",");
+                long[] l = new long[p.length];
+                for (int i = 0; i < p.length; i++) l[i] = Long.parseLong(p[i].trim());
+                Trips.Live cur = Hub.trip;
+                for (long x : l) if (cur != null && cur.id == x) return "";
+                long id = Trips.merge(Trips.dir(MainActivity.this), l);
+                return id == 0 ? "" : String.valueOf(id);
+            } catch (Exception e) { return ""; }
+        }
+
+        @JavascriptInterface public boolean tripSplit(String id, double at) {
+            try { return Trips.split(Trips.dir(MainActivity.this), Long.parseLong(id), at); } catch (Exception e) { return false; }
+        }
+
+        /** Teilt ein in der Oberfläche gezeichnetes Bild (PNG als Base64). */
+        @JavascriptInterface public void shareImage(String b64, String name, String text) {
+            try {
+                File dir = new File(getCacheDir(), "share");
+                dir.mkdirs();
+                File f = new File(dir, name);
+                try (OutputStream o = new FileOutputStream(f)) { o.write(android.util.Base64.decode(b64, android.util.Base64.DEFAULT)); }
+                Uri u = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", f);
+                Intent i = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, u)
+                        .putExtra(Intent.EXTRA_TEXT, text).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                i.setClipData(android.content.ClipData.newRawUri("Fahrt", u));
+                startActivity(Intent.createChooser(i, "Fahrt teilen"));
+            } catch (Exception e) { js("toast(" + q("Teilen fehlgeschlagen") + ")"); }
+        }
+
+        /** Diagnoseprotokoll als Textdatei teilen. */
+        @JavascriptInterface public void diagShare() {
+            try {
+                StringBuilder sb = new StringBuilder();
+                sb.append("MotorWerk ").append(versionName()).append(" – Diagnoseprotokoll\n")
+                        .append(new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm:ss", java.util.Locale.GERMANY).format(new java.util.Date())).append("\n")
+                        .append(deviceInfo()).append("\n\n== Zustand ==\n")
+                        .append("Status: ").append(new String[]{"getrennt", "verbindet", "verbunden", "Fehler"}[Math.max(0, Math.min(3, Hub.state))]).append(Hub.msg.isEmpty() ? "" : " · " + Hub.msg).append("\n")
+                        .append("Adapter: ").append(Prefs.demo(MainActivity.this) ? "Demo" : Prefs.deviceName(MainActivity.this) + (Prefs.le(MainActivity.this) ? " (LE)" : " (Classic)")).append(" · ").append(Hub.adapter).append("\n")
+                        .append("Protokoll: ").append(Hub.protoName).append("\n")
+                        .append("Fahrgestellnummer (gekürzt): ").append(Hub.vin.length() >= 8 ? Hub.vin.substring(0, 8) + "…" : "–").append("\n");
+                Set<String> sup = Hub.supported;
+                sb.append("Gemeldete Signale: ").append(sup == null ? "–" : sup.size() + " " + new java.util.TreeSet<>(sup)).append("\n");
+                sb.append("Anzeigen: ");
+                for (Prefs.Tile t : Prefs.tiles(Prefs.cfg(MainActivity.this))) sb.append(t.id).append('/').append(t.style).append(' ');
+                sb.append("\nAktuelle Werte: ");
+                long now = System.currentTimeMillis();
+                for (Map.Entry<String, Double> e : new java.util.TreeMap<>(Hub.val).entrySet()) {
+                    Long t = Hub.ts.get(e.getKey());
+                    sb.append(e.getKey()).append('=').append(Math.round(e.getValue() * 100) / 100.0).append(" (vor ").append(t == null ? "?" : String.valueOf((now - t) / 1000)).append(" s)  ");
+                }
+                Trips.Live tr = Hub.trip;
+                sb.append("\nFahrt: ").append(tr == null ? "keine" : tr.summary(false).toString()).append("\n\n");
+                sb.append(de.hitzler.motorwerk.obd.Diag.report());
+                File dir = new File(getCacheDir(), "share");
+                dir.mkdirs();
+                File f = new File(dir, "motorwerk-protokoll.txt");
+                try (OutputStream o = new FileOutputStream(f)) { o.write(sb.toString().getBytes("UTF-8")); }
+                Uri u = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", f);
+                Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, u)
+                        .putExtra(Intent.EXTRA_SUBJECT, "MotorWerk Diagnoseprotokoll").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                i.setClipData(android.content.ClipData.newRawUri("Protokoll", u));
+                startActivity(Intent.createChooser(i, "Protokoll teilen"));
+            } catch (Exception e) { js("toast(" + q("Protokoll ließ sich nicht erstellen") + ")"); }
         }
 
         @JavascriptInterface public void tripExport(String id) {

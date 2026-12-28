@@ -1,0 +1,28 @@
+const { chromium } = require('/opt/node22/lib/node_modules/playwright');
+const path = require('path'), fs = require('fs');
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2});
+  await ctx.addInitScript({path: path.join(__dirname, 'mock.js')});
+  await ctx.route('https://**', r => r.abort());
+  const p = await ctx.newPage(); const errs = [];
+  p.on('pageerror', e => errs.push(String(e)));
+  const out = n => path.join(__dirname, 'out', n + '.png');
+  await p.goto('file://' + path.resolve(__dirname, '../app/src/main/assets/index.html'));
+  await p.waitForTimeout(2100); await p.click('#newsClose'); await p.waitForTimeout(300);
+  await p.click('#nav [data-v="trips"]'); await p.waitForTimeout(300);
+  await p.click('#tripSel'); await p.waitForTimeout(200);
+  const rows = await p.$$('#tripList .trip'); await rows[0].click(); await p.waitForTimeout(100); await (await p.$$('#tripList .trip'))[1].click(); await p.waitForTimeout(200);
+  await p.screenshot({path: out('30_sel')});
+  await p.click('#selGo'); await p.waitForTimeout(300); await p.screenshot({path: out('31_merge')});
+  await p.click('[data-act="mergeYes"]'); await p.waitForTimeout(900);
+  await p.evaluate(() => document.querySelector('#tvBody').scrollTo(0, 9999)); await p.waitForTimeout(300);
+  await p.click('#tvSplit'); await p.waitForTimeout(400); await p.screenshot({path: out('32_split')});
+  await p.click('#sheetClose'); await p.click('#tvShare'); await p.waitForTimeout(300); await p.screenshot({path: out('33_share')});
+  await p.click('[data-act="shareImg"]'); await p.waitForTimeout(600);
+  const img = await p.evaluate(() => window.__img || '');
+  fs.writeFileSync(out('34_shareimg'), Buffer.from(img, 'base64'));
+  await p.click('#tvClose'); await p.click('#nav [data-v="set"]'); await p.click('[data-act="carBt"]'); await p.waitForTimeout(300); await p.screenshot({path: out('35_carbt')});
+  console.log('img bytes', img.length, 'errors:', JSON.stringify(errs));
+  await b.close();
+})();

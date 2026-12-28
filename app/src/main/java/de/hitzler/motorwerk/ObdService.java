@@ -20,6 +20,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 
+import de.hitzler.motorwerk.obd.Diag;
 import de.hitzler.motorwerk.obd.Dtc;
 import de.hitzler.motorwerk.obd.Elm;
 import de.hitzler.motorwerk.obd.Pid;
@@ -208,11 +209,17 @@ public class ObdService extends Service {
                     if (addr.isEmpty()) throw new IOException("Kein Adapter ausgewählt");
                     transport = Prefs.le(this) ? new BleTransport(this, addr) : new BtTransport(this, addr);
                 }
+                Diag.reset();
+                retryAt.clear(); noAnswer.clear(); lastOk = 0; lastLists = "";
+                Diag.note(demo ? "Demo-Fahrzeug" : "Adapter " + Prefs.deviceName(this) + (Prefs.le(this) ? " (Bluetooth LE)" : " (Bluetooth Classic)"));
+                transport = Diag.wrap(transport);
                 transport.open();
                 Elm elm = new Elm(transport);
                 elm.init();
                 Hub.adapter = elm.adapter; Hub.protoName = elm.protoName;
                 Hub.supported = readSupported(elm);
+                Diag.note("Protokoll " + elm.protoName + " (Nr. " + elm.proto + "), Adapter " + elm.adapter);
+                Diag.note("Gemeldete Signale (" + Hub.supported.size() + "): " + new java.util.TreeSet<>(Hub.supported));
                 try { Hub.vin = elm.vin(); } catch (IOException e) { Hub.vin = ""; }
                 Hub.state = Hub.CONNECTED; Hub.msg = "Verbunden";
                 everConnected = true; fails = 0; lostAt = 0;
@@ -223,8 +230,10 @@ public class ObdService extends Service {
                 if (cfg.optBoolean("autoDtc", true)) { try { readDtcs(elm, true); } catch (Elm.NoData ignored) {} }
                 trip = loop(elm);
             } catch (IOException e) {
+                Diag.note("Abbruch: " + e.getMessage());
                 if (!stop) { Hub.state = Hub.ERROR; Hub.msg = String.valueOf(e.getMessage()); }
             } catch (Exception e) {
+                Diag.note("Unerwarteter Fehler: " + e);
                 if (!stop) { Hub.state = Hub.ERROR; Hub.msg = "Unerwarteter Fehler: " + e; }
             } finally {
                 Trips.Live t = Hub.trip;
@@ -257,10 +266,15 @@ public class ObdService extends Service {
     private Set<String> readSupported(Elm elm) throws IOException {
         Set<String> s = new HashSet<>();
         for (int base = 0; base <= 0xC0; base += 0x20) {
-            int[] d = elm.query(1, base, 2500);
-            if (d == null || d.length < 4) break;
-            for (int i = 0; i < 32; i++) if ((d[i / 8] & (0x80 >> (i % 8))) != 0) s.add(Pids.hex(base + i + 1));
-            if ((d[3] & 1) == 0) break;
+            // Mehrere Steuergeräte antworten: alle Bitmasken vereinigen, nicht nur die erste nehmen
+            boolean more = false, any = false;
+            for (int[] d : elm.queryAll(1, base, 2500)) {
+                if (d.length < 4) continue;
+                any = true;
+                for (int i = 0; i < 32; i++) if ((d[i / 8] & (0x80 >> (i % 8))) != 0) s.add(Pids.hex(base + i + 1));
+                if ((d[3] & 1) != 0) more = true;
+            }
+            if (!any || !more) break;
         }
         return s;
     }
@@ -288,13 +302,15 @@ public class ObdService extends Service {
                     if (t.id.equals("LD")) wantBoost = true;
                     else if (!Pids.get(t.id).computed()) need.add(t.id);
                 }
-                if (wantFuel) { if (sup.contains("5E")) need.add("5E"); else if (sup.contains("10")) need.add("10"); }
+                if (wantFuel) { need.add("5E"); if (!sup.contains("5E") || retryAt.containsKey("5E")) need.add("10"); }
                 if (wantBoost) { need.add("0B"); need.add("33"); }
                 fast.clear(); slow.clear();
                 for (String id : need) {
-                    if (!sup.isEmpty() && !sup.contains(id)) continue;
+                    // Nicht nach der gemeldeten Liste filtern: jedes Signal wird probiert und pausiert nur, wenn es nicht antwortet
                     if (FAST.contains(id)) fast.add(id); else slow.add(id);
                 }
+                String lists = "schnell " + fast + ", langsam " + slow;
+                if (!lists.equals(lastLists)) { lastLists = lists; Diag.note("Abfrageliste: " + lists); }
             }
             // Aufträge
             String c = cmds.poll();
@@ -315,8 +331,15 @@ public class ObdService extends Service {
                         break;
                 }
             }
-            for (String id : fast) { if (stop) break; poll(elm, id, alerts); }
-            if (!slow.isEmpty()) { poll(elm, slow.get(slowIdx % slow.size()), alerts); slowIdx++; }
+            int asked = 0;
+            for (String id : fast) { if (stop) break; if (due(id, now)) { poll(elm, id, alerts); asked++; } }
+            for (int k = 0; k < slow.size(); k++) {
+                String id = slow.get(slowIdx++ % slow.size());
+                if (due(id, now)) { poll(elm, id, alerts); asked++; break; }
+            }
+            if (lastOk == 0) lastOk = now;
+            if (now - lastOk > 60000) throw new IOException("Fahrzeug antwortet nicht mehr. Zündung aus?");
+            if (asked == 0) try { Thread.sleep(400); } catch (InterruptedException e) { break; }
             if (now - lastVolt > 20000) {
                 lastVolt = now;
                 if (!sup.contains("42")) { double v = elm.voltage(); if (!Double.isNaN(v)) Hub.put("42", v); }
@@ -358,21 +381,37 @@ public class ObdService extends Service {
         return Hub.trip;
     }
 
-    private int noDataStreak = 0;
+    /** Signale, die nicht antworten, pausieren 30 s statt jede Runde auszubremsen. */
+    private String lastLists = "";
+    private final Map<String, Long> retryAt = new HashMap<>();
+    private final Map<String, Integer> noAnswer = new HashMap<>();
+    private long lastOk = 0;
+
+    private boolean due(String id, long now) {
+        Long t = retryAt.get(id);
+        return t == null || now >= t;
+    }
 
     private void poll(Elm elm, String id, boolean alerts) throws IOException {
         Pid p = Pids.get(id);
         if (p == null || p.computed()) return;
         int[] d = elm.query(1, Integer.parseInt(id, 16), 1500);
         if (d == null || d.length < p.bytes) {
-            // Zündung aus: das Fahrzeug antwortet auf nichts mehr
-            if (id.equals("0C") || id.equals("0D")) {
-                if (++noDataStreak > 40) throw new IOException("Fahrzeug antwortet nicht mehr. Zündung aus?");
+            Diag.count(id, d == null ? 1 : 2, null);
+            int f = noAnswer.merge(id, 1, Integer::sum);
+            if (f >= 3) {
+                if (!retryAt.containsKey(id)) Diag.note("Signal " + id + " (" + p.name + ") antwortet nicht – pausiert, neuer Versuch alle 30 s");
+                retryAt.put(id, System.currentTimeMillis() + 30000);
             }
             return;
         }
-        noDataStreak = 0;
+        if (retryAt.remove(id) != null) Diag.note("Signal " + id + " antwortet wieder");
+        noAnswer.remove(id);
+        lastOk = System.currentTimeMillis();
         double v = p.dec.v(d);
+        StringBuilder raw = new StringBuilder();
+        for (int b : d) raw.append(String.format("%02X", b));
+        Diag.count(id, 0, raw + " = " + String.format(Locale.GERMANY, "%." + p.digits + "f %s", v, p.unit));
         Hub.put(id, v);
         if (alerts) checkAlert(p, v);
     }

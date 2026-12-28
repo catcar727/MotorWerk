@@ -116,6 +116,16 @@ public class Elm {
         return null;
     }
 
+    /** Datenbytes aller Steuergeräte, die auf Modus/PID antworten (für die Liste der unterstützten Signale). */
+    public List<int[]> queryAll(int mode, int pid, int timeout) throws IOException {
+        setHeaders(false);
+        String r = at(String.format("%02X%02X", mode, pid), timeout);
+        String want = String.format("%02X%02X", mode + 0x40, pid);
+        List<int[]> out = new ArrayList<>();
+        for (String p : payloads(r)) if (p.startsWith(want)) out.add(bytes(p.substring(4)));
+        return out;
+    }
+
     /** Wie query, liefert zusätzlich den Rohtext (für die Signalkarte). */
     public String[] probe(int pid) throws IOException {
         setHeaders(false);

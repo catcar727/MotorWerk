@@ -55,6 +55,18 @@ public final class Prefs {
 
     public static String device(Context c) { return sp(c).getString("dev", ""); }
     public static String deviceName(Context c) { return sp(c).getString("devName", ""); }
+    /** Bluetooth-Geräte, deren Verbindung MotorWerk startet: [{a: Adresse, n: Name}]. */
+    public static JSONArray carBtList(Context c) {
+        try {
+            String j = sp(c).getString("carBtList", null);
+            if (j != null) return new JSONArray(j);
+            String old = sp(c).getString("carBt", "");
+            JSONArray a = new JSONArray();
+            if (!old.isEmpty()) a.put(new JSONObject().put("a", old).put("n", sp(c).getString("carBtName", old)));
+            return a;
+        } catch (Exception e) { return new JSONArray(); }
+    }
+
     public static boolean le(Context c) { return "le".equals(sp(c).getString("devType", "spp")); }
     public static boolean demo(Context c) { return sp(c).getBoolean("demo", false); }
 
