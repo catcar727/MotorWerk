@@ -7,6 +7,7 @@ import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothSocket;
 import android.content.Context;
 
+import de.hitzler.motorwerk.obd.Diag;
 import de.hitzler.motorwerk.obd.StreamTransport;
 
 import java.io.IOException;
@@ -32,13 +33,31 @@ public class BtTransport extends StreamTransport {
         try { d = a.getRemoteDevice(addr); } catch (Exception e) { throw new IOException("Kein Adapter ausgewählt"); }
         try {
             try { a.cancelDiscovery(); } catch (Exception ignored) {}
+            int bond = d.getBondState();
+            Diag.note("Bluetooth: Kopplung " + (bond == BluetoothDevice.BOND_BONDED ? "vorhanden" : bond == BluetoothDevice.BOND_BONDING ? "läuft gerade" : "FEHLT") + ", Adresse " + addr);
             try {
                 sock = d.createRfcommSocketToServiceRecord(SPP);
                 sock.connect();
             } catch (IOException first) {
+                Diag.note("1. Versuch (gesichert) fehlgeschlagen: " + first.getMessage());
                 try { if (sock != null) sock.close(); } catch (Exception ignored) {}
-                sock = d.createInsecureRfcommSocketToServiceRecord(SPP);
-                sock.connect();
+                try { Thread.sleep(600); } catch (InterruptedException ignored) {}
+                try {
+                    sock = d.createInsecureRfcommSocketToServiceRecord(SPP);
+                    sock.connect();
+                } catch (IOException second) {
+                    Diag.note("2. Versuch (ungesichert) fehlgeschlagen: " + second.getMessage());
+                    try { if (sock != null) sock.close(); } catch (Exception ignored) {}
+                    // 3. Versuch: fester Kanal 1, hilft bei manchen Adaptern, wenn die Dienstsuche scheitert
+                    try {
+                        sock = (BluetoothSocket) d.getClass().getMethod("createRfcommSocket", int.class).invoke(d, 1);
+                        sock.connect();
+                        Diag.note("3. Versuch (Kanal 1) erfolgreich");
+                    } catch (Exception third) {
+                        Diag.note("3. Versuch (Kanal 1) fehlgeschlagen: " + (third.getCause() != null ? third.getCause().getMessage() : third.getMessage()));
+                        throw second;
+                    }
+                }
             }
             in = sock.getInputStream();
             out = sock.getOutputStream();
@@ -46,7 +65,7 @@ public class BtTransport extends StreamTransport {
             throw new IOException("Bluetooth-Berechtigung fehlt");
         } catch (IOException e) {
             close();
-            throw new IOException("Adapter nicht erreichbar. Steckt er, und ist die Zündung an?");
+            throw new IOException("Adapter nicht erreichbar. Steckt er, ist die Zündung an, und nutzt ihn gerade keine andere App?");
         }
     }
 

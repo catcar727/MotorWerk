@@ -1,3 +1,7 @@
+MotorWerk 1.3
+- Diagnoseprotokoll: vorherige Sitzung mit Datenverkehr bleibt erhalten (auch nach Neuverbinden/Neustart)
+- Bluetooth Classic: Kopplungsstatus und genaue Fehler im Protokoll, dritter Verbindungsversuch über Kanal 1
+
 MotorWerk 1.2
 - Fahrten zusammenlegen (mehrere Abschnitte zu einer Fahrt) und aufteilen
 - Fahrt teilen: Bild, Text, CSV

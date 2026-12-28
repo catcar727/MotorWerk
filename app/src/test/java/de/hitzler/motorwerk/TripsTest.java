@@ -79,5 +79,11 @@ public class TripsTest {
         Diag.count("0C", 0, "1AF8 = 1726 U/min");
         String rep = Diag.report();
         assertTrue(rep, rep.contains("ATZ") && rep.contains("0100") && rep.contains("NO DATA") && rep.contains("Drehzahl: ok 1"));
+        // Neuverbinden darf die Sitzung mit Datenverkehr nicht löschen
+        Diag.reset();
+        Diag.note("Verbinden fehlgeschlagen");
+        Diag.reset();
+        String rep2 = Diag.report();
+        assertTrue(rep2, rep2.contains("VORHERIGE SITZUNG") && rep2.contains("Drehzahl: ok 1") && rep2.contains("ATZ"));
     }
 }

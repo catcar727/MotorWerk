@@ -23,7 +23,31 @@ public final class Diag {
 
     private static String ts() { return new SimpleDateFormat("HH:mm:ss.SSS", Locale.GERMANY).format(new Date()); }
 
-    public static synchronized void reset() { head.clear(); tail.clear(); notes.clear(); stats.clear(); lastRaw.clear(); total = 0; }
+    /** Ablageort für das Protokoll der letzten Sitzung mit Datenverkehr (überlebt Neuverbinden und App-Neustart). */
+    public static volatile java.io.File keep = null;
+    private static String previous = null;
+
+    /** Neue Sitzung. Hatte die bisherige Datenverkehr, wird sie als „vorherige Sitzung“ aufgehoben. */
+    public static synchronized void reset() {
+        if (total > 12 || !stats.isEmpty()) {
+            String r = "Sitzung bis " + ts() + "\n" + current();
+            if (r.length() > 120000) r = r.substring(0, 120000) + "\n… gekürzt";
+            previous = r;
+            java.io.File f = keep;
+            if (f != null) try (java.io.FileWriter w = new java.io.FileWriter(f)) { w.write(r); } catch (Exception ignored) {}
+        }
+        head.clear(); tail.clear(); notes.clear(); stats.clear(); lastRaw.clear(); total = 0;
+    }
+
+    /** Laufende Sitzung sichern (z. B. beim Beenden des Dienstes). */
+    public static synchronized void flush() { reset(); }
+
+    private static String previous() {
+        if (previous != null) return previous;
+        java.io.File f = keep;
+        if (f == null || !f.exists()) return null;
+        try { return new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8"); } catch (Exception e) { return null; }
+    }
 
     public static synchronized void note(String s) {
         String l = ts() + "  # " + s;
@@ -53,6 +77,11 @@ public final class Diag {
     }
 
     public static synchronized String report() {
+        String cur = current(), prev = previous();
+        return "===== AKTUELLE SITZUNG =====\n" + cur + (prev == null ? "" : "\n\n===== VORHERIGE SITZUNG MIT DATENVERKEHR =====\n" + prev);
+    }
+
+    private static String current() {
         StringBuilder sb = new StringBuilder();
         sb.append("== Signale (Abfragen seit dem Verbinden) ==\n");
         if (stats.isEmpty()) sb.append("(noch keine Abfrage)\n");

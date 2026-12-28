@@ -91,6 +91,7 @@ public class ObdService extends Service {
     public void onCreate() {
         super.onCreate();
         inst = this;
+        Diag.keep = new java.io.File(getFilesDir(), "diag-last.txt");
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("fahrt", "Verbindung & Fahrt", NotificationManager.IMPORTANCE_LOW));
         nm.createNotificationChannel(new NotificationChannel("hinweis", "Warnungen & Fehlercodes", NotificationManager.IMPORTANCE_DEFAULT));
@@ -158,6 +159,7 @@ public class ObdService extends Service {
         if (t != null) new Thread(t::close).start();
         if (worker != null) worker.interrupt();
         stopLocation();
+        Diag.flush();
         inst = null;
         if (Hub.state != Hub.ERROR) Hub.state = Hub.OFF;
         super.onDestroy();

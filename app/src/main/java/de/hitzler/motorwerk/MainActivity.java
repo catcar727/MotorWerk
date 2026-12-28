@@ -516,6 +516,7 @@ public class MainActivity extends Activity {
                 }
                 Trips.Live tr = Hub.trip;
                 sb.append("\nFahrt: ").append(tr == null ? "keine" : tr.summary(false).toString()).append("\n\n");
+                if (de.hitzler.motorwerk.obd.Diag.keep == null) de.hitzler.motorwerk.obd.Diag.keep = new File(getFilesDir(), "diag-last.txt");
                 sb.append(de.hitzler.motorwerk.obd.Diag.report());
                 File dir = new File(getCacheDir(), "share");
                 dir.mkdirs();
