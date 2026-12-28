@@ -1,11 +1,11 @@
 {
  "app": "MotorWerk",
  "package": "de.hitzler.motorwerk",
- "version": "1.3",
- "versionCode": 1003,
- "url": "https://raw.githubusercontent.com/catcar727/MotorWerk/main/apk/motorwerk-1.3-release.apk",
- "size": 2288861,
- "sha256": "525a6dcf105cdebe20248f32e31aafcb9336afec12bbefca641102ec2630eb82",
+ "version": "1.4",
+ "versionCode": 1004,
+ "url": "https://raw.githubusercontent.com/catcar727/MotorWerk/main/apk/motorwerk-1.4-release.apk",
+ "size": 2289445,
+ "sha256": "f924f9d8014ceff9d0f75757bb52f364e2f7c8f1e7d79bea7548d2bf7356234c",
  "date": "2026-12-28",
- "notes": "Diagnoseprotokoll behält die letzte Sitzung mit Datenverkehr und nennt bei Verbindungsproblemen die genauen Bluetooth-Fehler. Zusätzlicher dritter Verbindungsweg zum Adapter."
+ "notes": "Anzeigen, die reihum abgefragt werden, verschwinden nicht mehr zwischendurch. Schnellere Abfrage der schnellen Werte. Neue Anzeigen: Gang, Kraftstoffrate, Abgasmassenstrom, Motorreibmoment."
 }

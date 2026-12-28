@@ -699,6 +699,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. Neue Versionen findet MotorWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.4', art: 'gauges', t: 'Werte bleiben stehen und kommen schneller', p: 'Anzeigen, die reihum abgefragt werden, verschwinden nicht mehr zwischendurch. Die Abfrage der schnellen Werte ist deutlich flotter. Neu als Anzeige: aktueller Gang, Kraftstoffrate, Abgasmassenstrom und Motorreibmoment.'},
   {v: '1.3', art: 'codes', t: 'Protokoll merkt sich die letzte Sitzung', p: 'Das Diagnoseprotokoll enthält jetzt auch die letzte Sitzung mit Datenverkehr – selbst wenn die Verbindung danach abgebrochen ist. Bei Verbindungsproblemen stehen die genauen Bluetooth-Fehler drin, und MotorWerk probiert einen dritten Verbindungsweg.'},
   {v: '1.2', art: 'plug', t: 'Autostart mit mehreren Geräten', p: 'Unter Einstellungen › Autostart über Bluetooth kannst du jetzt mehrere Geräte wählen, etwa die Freisprechanlagen von zwei Autos. Verbindet sich das Handy mit einem davon, startet MotorWerk.'},
   {v: '1.2', art: 'trip', t: 'Fahrten zusammenlegen, aufteilen, teilen', p: 'Wurde eine Strecke in mehrere Abschnitte zerlegt? Unter Fahrten › „Fahrten zusammenlegen“ machst du wieder eine daraus. In der Fahrt selbst gibt es „Aufteilen“ und „Teilen“ – als Bild, Text oder CSV.'},

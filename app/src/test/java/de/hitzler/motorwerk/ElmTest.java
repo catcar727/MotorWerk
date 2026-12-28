@@ -84,6 +84,16 @@ public class ElmTest {
         assertEquals("P0420", Dtc.code(f[1], f[2]));
     }
 
+    @Test public void quickQuery() throws Exception {
+        Elm e = elm();
+        int[] d = e.queryQuick(1, 0x0C, 1000);
+        assertNotNull(d);
+        assertEquals(2, d.length);
+        assertNull(e.queryQuick(1, 0x7C, 1000));
+        assertEquals(1.0, Pids.get("A4").dec.v(new int[]{0x01, 0x10, 0x00, 0x00}), 0.01);
+        assertEquals(0.0, Pids.get("8E").dec.v(new int[]{0x7D}), 0.01);
+    }
+
     @Test public void probe() throws Exception {
         Elm e = elm();
         assertEquals("ok", e.probe(0x0C)[0]);

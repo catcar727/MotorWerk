@@ -164,7 +164,7 @@ public final class GaugeRenderer {
 
     private void tile(Canvas c, Prefs.Tile t, float x, float y, float w, float h, float dp, int acc) {
         Pid pid = Pids.get(t.id);
-        double v = Hub.get(t.id, 6000);
+        double v = Hub.get(t.id, Hub.fresh(t.id));
         double frac = Double.isNaN(v) ? 0 : Math.max(0, Math.min(1, (v - pid.min) / (pid.max - pid.min)));
         boolean warn = !Double.isNaN(v) && ((!Double.isNaN(pid.warnHi) && v > pid.warnHi) || (!Double.isNaN(pid.warnLo) && v < pid.warnLo));
         int col = warn ? RED : acc;

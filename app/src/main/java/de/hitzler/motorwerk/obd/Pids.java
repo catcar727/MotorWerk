@@ -71,6 +71,10 @@ public final class Pids {
         a("61", "Drehmoment Fahrerwunsch", "Wunschmoment", "%", -25, 125, 0, 1, d -> d[0] - 125.0);
         a("62", "Drehmoment Ist", "Istmoment", "%", -25, 125, 0, 1, d -> d[0] - 125.0);
         a("63", "Referenzdrehmoment", "Ref.-Moment", "Nm", 0, 1000, 0, 2, d -> ab(d));
+        a("8E", "Motorreibmoment", "Reibmoment", "%", -25, 125, 0, 1, d -> d[0] - 125.0);
+        a("9D", "Kraftstoffrate Motor", "Kraftstoffrate", "g/s", 0, 30, 2, 2, d -> ab(d) / 50.0);
+        a("9E", "Abgasmassenstrom", "Abgasstrom", "kg/h", 0, 800, 0, 2, d -> ab(d) / 5.0);
+        a("A4", "Aktueller Gang", "Gang", "", 0, 10, 0, 2, d -> (d[1] >> 4) & 0x0f);
         a("A6", "Kilometerstand", "km-Stand", "km", 0, 500000, 0, 4, d -> (d[0] * 16777216.0 + d[1] * 65536.0 + d[2] * 256.0 + d[3]) / 10.0);
     }
 

@@ -55,6 +55,13 @@ public final class Hub {
         return v;
     }
 
+    /** Signale, die jede Runde abgefragt werden; alle anderen kommen reihum und bleiben länger gültig. */
+    public static final Set<String> FAST = new java.util.HashSet<>(java.util.Arrays.asList(
+            "0C", "0D", "04", "11", "0B", "10", "0E", "49", "5E", "45", "62", "KV", "KH", "LD"));
+
+    /** Wie lange ein Wert als aktuell gilt (ms). */
+    public static long fresh(String id) { return FAST.contains(id) ? 6000 : 45000; }
+
     public static void clearLive() { val.clear(); ts.clear(); }
 
     public static void alert(String text) {

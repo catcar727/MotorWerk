@@ -1,3 +1,9 @@
+MotorWerk 1.4
+- Langsame Signale bleiben 45 s gültig (vorher 6 s bei ca. 8 s Abfrageabstand -> Anzeigen fielen zwischendurch aus)
+- Schnellabfrage mit Antwortzahl 1 für schnelle Signale, automatischer Rückfall
+- Langsame Signale: Mittelwert über antwortende Steuergeräte
+- Neue Signale A4, 8E, 9D, 9E
+
 MotorWerk 1.3
 - Diagnoseprotokoll: vorherige Sitzung mit Datenverkehr bleibt erhalten (auch nach Neuverbinden/Neustart)
 - Bluetooth Classic: Kopplungsstatus und genaue Fehler im Protokoll, dritter Verbindungsversuch über Kanal 1

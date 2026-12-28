@@ -382,7 +382,7 @@ public class MainActivity extends Activity {
             try {
                 for (Map.Entry<String, Double> e : Hub.val.entrySet()) {
                     Long t = Hub.ts.get(e.getKey());
-                    if (t != null && now - t < 6000 && !e.getValue().isNaN() && !e.getValue().isInfinite()) o.put(e.getKey(), Math.round(e.getValue() * 100) / 100.0);
+                    if (t != null && now - t < Hub.fresh(e.getKey()) && !e.getValue().isNaN() && !e.getValue().isInfinite()) o.put(e.getKey(), Math.round(e.getValue() * 100) / 100.0);
                 }
             } catch (Exception ignored) {}
             return o.toString();

@@ -102,6 +102,22 @@ public class Elm {
     }
 
     /** Abfrage Modus/PID, liefert die Datenbytes der ersten passenden Antwort oder null bei "keine Daten". */
+    /** Schnellabfrage: Die angehängte 1 lässt den Adapter nach der ersten Antwort zurückkehren, statt auf weitere Steuergeräte zu warten. */
+    private boolean quickOk = true;
+
+    public int[] queryQuick(int mode, int pid, int timeout) throws IOException {
+        if (!quickOk || !can()) return query(mode, pid, timeout);
+        setHeaders(false);
+        String r = at(String.format("%02X%02X1", mode, pid), timeout);
+        String want = String.format("%02X%02X", mode + 0x40, pid);
+        for (String p : payloads(r)) if (p.startsWith(want)) return bytes(p.substring(4));
+        if (r.contains("?")) { quickOk = false; Diag.note("Adapter kennt die Schnellabfrage nicht – normale Abfrage"); return query(mode, pid, timeout); }
+        String u = r.toUpperCase();
+        if (u.contains("UNABLE") || u.contains("CAN ERROR") || u.contains("BUS ERROR") || u.contains("LV RESET"))
+            throw new IOException("Fahrzeug antwortet nicht mehr (" + lastLine(r) + ")");
+        return null;
+    }
+
     public int[] query(int mode, int pid, int timeout) throws IOException {
         setHeaders(false);
         String cmd = String.format("%02X%02X", mode, pid) + (mode == 2 ? "00" : "");

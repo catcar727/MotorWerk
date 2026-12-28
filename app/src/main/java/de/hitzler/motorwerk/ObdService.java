@@ -281,7 +281,6 @@ public class ObdService extends Service {
         return s;
     }
 
-    private static final Set<String> FAST = new HashSet<>(java.util.Arrays.asList("0C", "0D", "04", "11", "0B", "10", "0E", "49", "5E", "45", "62"));
 
     private Trips.Live loop(Elm elm) throws IOException {
         Set<String> sup = Hub.supported;
@@ -309,7 +308,7 @@ public class ObdService extends Service {
                 fast.clear(); slow.clear();
                 for (String id : need) {
                     // Nicht nach der gemeldeten Liste filtern: jedes Signal wird probiert und pausiert nur, wenn es nicht antwortet
-                    if (FAST.contains(id)) fast.add(id); else slow.add(id);
+                    if (Hub.FAST.contains(id)) fast.add(id); else slow.add(id);
                 }
                 String lists = "schnell " + fast + ", langsam " + slow;
                 if (!lists.equals(lastLists)) { lastLists = lists; Diag.note("Abfrageliste: " + lists); }
@@ -368,7 +367,7 @@ public class ObdService extends Service {
                     Location l = loc;
                     if (l != null && now - locTime < 5000 && l.getAccuracy() < 60) { lat = l.getLatitude(); lon = l.getLongitude(); }
                 }
-                boolean end = trip.sample(v, rpm, Hub.get("04", 4000), Hub.get("11", 4000), Hub.get("05", 30000), Hub.get("KH", 4000), lat, lon);
+                boolean end = trip.sample(v, rpm, Hub.get("04", 4000), Hub.get("11", 4000), Hub.get("05", 45000), Hub.get("KH", 4000), lat, lon);
                 if (end) { trip.finish(); Hub.trip = null; }
                 if (now - lastNotif > 15000) {
                     lastNotif = now;
@@ -397,7 +396,21 @@ public class ObdService extends Service {
     private void poll(Elm elm, String id, boolean alerts) throws IOException {
         Pid p = Pids.get(id);
         if (p == null || p.computed()) return;
-        int[] d = elm.query(1, Integer.parseInt(id, 16), 1500);
+        int pidNo = Integer.parseInt(id, 16);
+        int[] d;
+        double avg = Double.NaN;
+        if (Hub.FAST.contains(id)) d = elm.queryQuick(1, pidNo, 1500);
+        else {
+            // Langsame Signale: Antworten mehrerer Steuergeräte mitteln, damit der Wert nicht springt
+            d = null;
+            double sum = 0; int n = 0;
+            for (int[] x : elm.queryAll(1, pidNo, 1500)) {
+                if (x.length < p.bytes) continue;
+                if (d == null) d = x;
+                sum += p.dec.v(x); n++;
+            }
+            if (n > 1 && !id.equals("A6") && !id.equals("A4")) avg = sum / n;
+        }
         if (d == null || d.length < p.bytes) {
             Diag.count(id, d == null ? 1 : 2, null);
             int f = noAnswer.merge(id, 1, Integer::sum);
@@ -410,7 +423,7 @@ public class ObdService extends Service {
         if (retryAt.remove(id) != null) Diag.note("Signal " + id + " antwortet wieder");
         noAnswer.remove(id);
         lastOk = System.currentTimeMillis();
-        double v = p.dec.v(d);
+        double v = Double.isNaN(avg) ? p.dec.v(d) : avg;
         StringBuilder raw = new StringBuilder();
         for (int b : d) raw.append(String.format("%02X", b));
         Diag.count(id, 0, raw + " = " + String.format(Locale.GERMANY, "%." + p.digits + "f %s", v, p.unit));
