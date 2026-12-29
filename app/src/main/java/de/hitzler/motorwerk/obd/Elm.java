@@ -28,6 +28,12 @@ public class Elm {
     private static String clean(String s) { return s.replace("\r", "\n").trim(); }
 
     public void init() throws IOException {
+        initAdapter();
+        if (!findVehicle()) throw new NoData("Keine Antwort vom Fahrzeug. Zündung an?");
+    }
+
+    /** Adapter zurücksetzen und einstellen (noch ohne Fahrzeug). */
+    public void initAdapter() throws IOException {
         try { t.exchange("ATZ", 3000); } catch (IOException e) { t.exchange("ATZ", 3000); }
         at("ATE0", 1500);
         String id = at("ATI", 1500);
@@ -39,12 +45,16 @@ public class Elm {
         headers = false;
         at("ATAT1", 1000);
         at("ATSP0", 1000);
+    }
+
+    /** Sucht das Fahrzeug. false = Adapter antwortet, das Auto aber nicht (Zündung aus). Kann wiederholt werden. */
+    public boolean findVehicle() throws IOException {
         String r = at("0100", 15000);
-        if (isError(r) || payloads(r).isEmpty())
-            throw new NoData("Keine Antwort vom Fahrzeug. Zündung an?");
+        if (isError(r) || payloads(r).isEmpty()) return false;
         String p = lastLine(at("ATDPN", 1000)).replace("A", "");
         try { proto = Integer.parseInt(p.trim(), 16); } catch (Exception e) { proto = 0; }
         protoName = lastLine(at("ATDP", 1000));
+        return true;
     }
 
     private static String lastLine(String s) {

@@ -1,11 +1,11 @@
 {
  "app": "MotorWerk",
  "package": "de.hitzler.motorwerk",
- "version": "1.4",
- "versionCode": 1004,
- "url": "https://raw.githubusercontent.com/catcar727/MotorWerk/main/apk/motorwerk-1.4-release.apk",
- "size": 2289445,
- "sha256": "f924f9d8014ceff9d0f75757bb52f364e2f7c8f1e7d79bea7548d2bf7356234c",
- "date": "2026-12-28",
- "notes": "Anzeigen, die reihum abgefragt werden, verschwinden nicht mehr zwischendurch. Schnellere Abfrage der schnellen Werte. Neue Anzeigen: Gang, Kraftstoffrate, Abgasmassenstrom, Motorreibmoment."
+ "version": "1.5",
+ "versionCode": 1005,
+ "url": "https://raw.githubusercontent.com/catcar727/MotorWerk/main/apk/motorwerk-1.5-release.apk",
+ "size": 2289721,
+ "sha256": "fde3fc2aeb02465fb927ac444dd0eb13c838470f1c494228f0e16045da391db1",
+ "date": "2026-12-29",
+ "notes": "MotorWerk wartet bis zu zehn Minuten auf die Zündung, statt nach wenigen Sekunden aufzugeben. Das Diagnoseprotokoll behält nur noch Sitzungen mit echten Messwerten als vorherige Sitzung."
 }

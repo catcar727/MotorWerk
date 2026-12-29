@@ -217,7 +217,21 @@ public class ObdService extends Service {
                 transport = Diag.wrap(transport);
                 transport.open();
                 Elm elm = new Elm(transport);
-                elm.init();
+                elm.initAdapter();
+                Hub.adapter = elm.adapter;
+                // Adapter steht, aber das Auto schweigt: verbunden bleiben und auf die Zündung warten
+                long waitStart = System.currentTimeMillis();
+                long maxWait = everConnected ? 3 * 60000 : 10 * 60000;
+                boolean told = false;
+                while (!elm.findVehicle()) {
+                    if (stop) throw new IOException("abgebrochen");
+                    if (System.currentTimeMillis() - waitStart > maxWait) throw new Elm.NoData("Keine Antwort vom Fahrzeug. Zündung an?");
+                    if (!told) { told = true; Diag.note("Adapter antwortet, Fahrzeug nicht – warte auf die Zündung (höchstens " + maxWait / 60000 + " min)"); }
+                    Hub.msg = "Adapter verbunden – warte auf die Zündung";
+                    updateNotif("Warte auf die Zündung …");
+                    try { Thread.sleep(4000); } catch (InterruptedException e) { throw new IOException("abgebrochen"); }
+                }
+                if (told) Diag.note("Fahrzeug antwortet");
                 Hub.adapter = elm.adapter; Hub.protoName = elm.protoName;
                 Hub.supported = readSupported(elm);
                 Diag.note("Protokoll " + elm.protoName + " (Nr. " + elm.proto + "), Adapter " + elm.adapter);

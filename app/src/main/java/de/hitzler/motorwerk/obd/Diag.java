@@ -29,7 +29,7 @@ public final class Diag {
 
     /** Neue Sitzung. Hatte die bisherige Datenverkehr, wird sie als „vorherige Sitzung“ aufgehoben. */
     public static synchronized void reset() {
-        if (total > 12 || !stats.isEmpty()) {
+        if (!stats.isEmpty()) {   // nur Sitzungen mit echten Messwerten aufheben
             String r = "Sitzung bis " + ts() + "\n" + current();
             if (r.length() > 120000) r = r.substring(0, 120000) + "\n… gekürzt";
             previous = r;

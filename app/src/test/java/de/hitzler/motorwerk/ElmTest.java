@@ -94,6 +94,19 @@ public class ElmTest {
         assertEquals(0.0, Pids.get("8E").dec.v(new int[]{0x7D}), 0.01);
     }
 
+    @Test public void waitsForIgnition() throws Exception {
+        SimTransport t = new SimTransport(); t.delay = 0; t.ignition = false; t.open();
+        Elm e = new Elm(t);
+        e.initAdapter();
+        assertTrue(e.adapter.startsWith("STN"));
+        assertFalse(e.findVehicle());
+        assertFalse(e.findVehicle());
+        t.ignition = true;
+        assertTrue(e.findVehicle());
+        assertEquals(6, e.proto);
+        assertNotNull(e.query(1, 0x0C, 1000));
+    }
+
     @Test public void probe() throws Exception {
         Elm e = elm();
         assertEquals("ok", e.probe(0x0C)[0]);

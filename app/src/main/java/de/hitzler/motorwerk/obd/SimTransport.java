@@ -11,6 +11,8 @@ public class SimTransport implements Transport {
     public boolean dtcCleared = false;
     /** Verzögerung je Antwort in ms (0 für Tests). */
     public int delay = 25;
+    /** false = Auto antwortet nicht (Zündung aus). */
+    public boolean ignition = true;
     private static final int[] SUP = {0x04, 0x05, 0x06, 0x07, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x1F, 0x21, 0x2F, 0x31, 0x33, 0x42, 0x45, 0x46, 0x49, 0x4A, 0x4C, 0x5C, 0x5E};
 
     @Override public void open() { open = true; }
@@ -144,6 +146,7 @@ public class SimTransport implements Transport {
             }
         }
         if (c.length() >= 5 && c.length() % 2 == 1) c = c.substring(0, c.length() - 1); // Antwortzahl-Ziffer
+        if (!ignition) return "SEARCHING...\rUNABLE TO CONNECT\r\r";
         try {
             int mode = Integer.parseInt(c.substring(0, 2), 16);
             if (mode == 0x01 && c.length() == 4) {
