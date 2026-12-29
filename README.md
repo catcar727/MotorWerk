@@ -12,5 +12,15 @@ OBD-II-Livedaten am Handy und in Android Auto.
 - `app/src/main/java/de/hitzler/motorwerk/car` – Android Auto
 - `uitest`, `rendertest` – Bildschirmfotos der Oberfläche bzw. der Auto-Anzeige ohne Gerät
 
-## Updates
-`latest.json` + `apk/` (Repo-Kanal). Build: Gradle 8.14, AGP 8.13, compileSdk/targetSdk 37.
+## Zwei Fassungen
+Gleiche App-ID, gleicher Signaturschlüssel, gleiche Versionsnummer (`version.txt`):
+- `play` – AAB für Google Play (nur interner Test, nie öffentlich): kein eigener Updater, kein Standort im Hintergrund. Versionscode 100000 höher, damit Google Play die Direkt-Fassung ablösen kann.
+- `direkt` – APK mit eigenem Updater über `latest.json` + `apk/`. 1.8 ist die letzte Version auf diesem Weg und bittet um die Google-Adresse für die Testerliste (`Umzug.java`).
+
+Unterschiede stehen nur in `app/src/direkt` und `app/src/play`. Die Oberfläche erkennt die Direkt-Fassung an der Brücke `U`.
+
+## Bauen
+Gradle 8.14, AGP 8.13, SDK-Plattform `android-37.0`; Schlüssel über `MOTORWERK_KEYSTORE` (nie ins Repo).
+- `gradle bundlePlayRelease` → `app/build/outputs/bundle/playRelease/`
+- `gradle assembleDirektRelease` → `app/build/outputs/apk/direkt/release/`
+- `uitest/play.js`, `uitest/direkt.js` – prüfen die Oberfläche beider Fassungen im Browser

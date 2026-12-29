@@ -62,6 +62,7 @@ public class ObdService extends Service {
     private double simLat = 48.137, simLon = 11.575, simHead = 0.6;
     private final Map<String, Long> alertAt = new HashMap<>();
     private long lastNotif = 0;
+    private volatile String lastText = "Verbinde …";
 
     public static boolean running() { return inst != null; }
 
@@ -73,6 +74,12 @@ public class ObdService extends Service {
             Hub.state = Hub.ERROR;
             Hub.msg = "Dienst konnte nicht starten. Bitte MotorWerk einmal öffnen.";
         }
+    }
+
+    /** Meldet den laufenden Dienst neu an, sobald die App sichtbar ist: Nach einem Autostart im Hintergrund gibt Android den Standort erst dann frei. */
+    public static void refresh(Context c) {
+        if (inst == null) return;
+        try { c.startForegroundService(new Intent(c, ObdService.class)); } catch (Exception ignored) {}
     }
 
     public static void stop(Context c) {
@@ -115,13 +122,14 @@ public class ObdService extends Service {
     }
 
     private void updateNotif(String text) {
+        lastText = text;
         try { getSystemService(NotificationManager.class).notify(NID, notif(text)); } catch (Exception ignored) {}
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACT_STOP.equals(intent.getAction())) { shutdown(); return START_NOT_STICKY; }
-        Notification n = notif("Verbinde …");
+        Notification n = notif(lastText);
         boolean ok = false;
         if (Build.VERSION.SDK_INT >= 29) {
             int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE;

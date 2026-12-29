@@ -1,6 +1,7 @@
 /* MotorWerk – Aufbau wie WetterWerk / Tourwerk / MuskelWerk */
 'use strict';
 const N = window.N || null;
+const U = window.U || null; // Selbst-Update: nur in der Direkt-Fassung, fehlt in der Fassung aus Google Play
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const J = (f, d) => { try { return JSON.parse(f()); } catch (e) { return d; } };
@@ -270,7 +271,7 @@ $('#sheet').addEventListener('change', e => {
   if (e.target.dataset.carsw) {
     const list = [...document.querySelectorAll('#sheet [data-carsw]:checked')].map(x => ({a: x.dataset.carsw, n: x.dataset.n}));
     N.setCarBtList(JSON.stringify(list)); loadState(); if (view === 'set') renderSettings();
-    if (list.length && !perms().bg) toast('Tipp: Standort „Immer zulassen“ für die Route');
+    if (U && list.length && !perms().bg) toast('Tipp: Standort „Immer zulassen“ für die Route');
     return;
   }
   const id = e.target.dataset.tile; if (!id) return;
@@ -661,7 +662,7 @@ function sw(id, on) { return `<label class="sw"><input type="checkbox" data-set=
 function row(l, s, right) { return `<div class="set"><div class="l">${l}${s ? '<small>' + s + '</small>' : ''}</div>${right}</div>`; }
 const okMark = '<span class="muted" style="font-size:13px">✓</span>';
 function renderSettings() {
-  const p = perms(), ov = N ? N.canOverlay() : false;
+  const p = perms(), ov = U ? U.canOverlay() : false;
   let h = '';
   h += '<div class="sec-t">Verbindung</div>';
   h += row('Adapter', st.devName ? esc(st.devName) + (st.le ? ' · Bluetooth LE' : '') : 'Noch keiner gewählt', '<button class="btn" data-act="dev">Wählen</button>');
@@ -682,12 +683,15 @@ function renderSettings() {
   h += '<div class="sec-t">Berechtigungen</div>';
   h += row('Bluetooth', 'Für die Verbindung zum Adapter', p.bt ? okMark : '<button class="btn" data-act="perm">Erlauben</button>');
   h += row('Standort', 'Für die Route der Fahrten', p.loc ? okMark : '<button class="btn" data-act="perm">Erlauben</button>');
-  h += row('Standort „Immer zulassen“', 'Für die Route beim Autostart über Auto-Bluetooth – und falls im Auto einmal die Route fehlt', p.bg ? okMark : '<button class="btn" data-act="bg">Erlauben</button>');
+  if (U) h += row('Standort „Immer zulassen“', 'Für die Route beim Autostart über Auto-Bluetooth – und falls im Auto einmal die Route fehlt', p.bg ? okMark : '<button class="btn" data-act="bg">Erlauben</button>');
   h += row('Mitteilungen', 'Für Warnungen und neue Fehlercodes', p.notif ? okMark : '<button class="btn" data-act="perm">Erlauben</button>');
-  h += '<div class="sec-t">Updates</div>';
-  h += row('Bei jedem Öffnen nach Updates suchen', 'Sieht bei GitHub nach (' + UPD_REPO + ')', sw('autoUpdate', ui.autoUpdate));
-  h += row('Jetzt nach Updates suchen', LS.get('updLast', ''), '<button class="btn" data-act="updCheck">Suchen</button>');
-  h += row('Nach dem Update automatisch starten', ov ? 'Ist eingerichtet' : 'Braucht einmalig „Über anderen Apps einblenden“. Ohne: Meldung zum Öffnen.', ov ? okMark : '<button class="btn" data-act="relaunch">Einrichten</button>');
+  if (U) {
+    h += '<div class="sec-t">Updates</div>';
+    h += row('Umzug in den Play Store', 'Neue Versionen kommen künftig über Google Play', '<button class="btn" data-act="move">Ansehen</button>');
+    h += row('Bei jedem Öffnen nach Updates suchen', 'Sieht bei GitHub nach (' + UPD_REPO + ')', sw('autoUpdate', ui.autoUpdate));
+    h += row('Jetzt nach Updates suchen', LS.get('updLast', ''), '<button class="btn" data-act="updCheck">Suchen</button>');
+    h += row('Nach dem Update automatisch starten', ov ? 'Ist eingerichtet' : 'Braucht einmalig „Über anderen Apps einblenden“. Ohne: Meldung zum Öffnen.', ov ? okMark : '<button class="btn" data-act="relaunch">Einrichten</button>');
+  }
   h += '<div class="sec-t">Info &amp; Hilfe</div>';
   h += row('Neuigkeiten', 'Was sich in den letzten Versionen getan hat', '<button class="btn" data-act="news">Ansehen</button>');
   h += row('Einführung', 'Was MotorWerk alles kann', '<button class="btn" data-act="intro">Ansehen</button>');
@@ -715,8 +719,9 @@ $('#settings').addEventListener('click', e => {
     case 'perm': return N && N.requestPerms();
     case 'bg': if (!perms().loc) { N.requestPerms(); return toast('Zuerst den normalen Standortzugriff erlauben'); } return N && N.requestBgLocation();
     case 'aa': return openSheet('MotorWerk im Auto', AA_HELP);
+    case 'move': return U && openMove();
     case 'updCheck': return checkUpdate(true);
-    case 'relaunch': return N && N.allowOverlay();
+    case 'relaunch': return U && U.allowOverlay();
     case 'news': return openNews(NEWS.slice(0, 6), 'Neuigkeiten');
     case 'intro': return openNews(INTRO, 'Einführung');
     case 'diag': return N && N.diagShare();
@@ -724,8 +729,8 @@ $('#settings').addEventListener('click', e => {
     case 'priv': return openSheet('Datenschutz', PRIVACY);
   }
 });
-const AA_HELP = '<p>Android Auto zeigt MotorWerk nur, wenn Android die App als „aus Google Play installiert“ führt. Der Schalter „Unbekannte Quellen“ in den Entwicklereinstellungen von Android Auto reicht für diese Art App nicht.</p><ol class="how"><li>Installiere MotorWerk mit einem Installer, der diese Markierung setzt (z. B. UnknownAuto zusammen mit Shizuku). Deine Daten bleiben dabei erhalten.</li><li>Android Auto › „Startbildschirm anpassen“ öffnen und MotorWerk anhaken.</li><li>Handy neu mit dem Auto verbinden.</li></ol><p><b>Updates:</b> Wähle im Update-Fenster „Nur herunterladen“ und installiere die Datei aus dem Ordner Downloads wieder mit demselben Installer. „Jetzt installieren“ würde die Markierung entfernen.</p><p>Im Auto: Ein Tipp auf den Bildschirm oder auf den Pfeil wechselt die Seite, das Warndreieck zeigt die Fehlercodes. Welche Anzeigen erscheinen, legst du unter Live › Anzeigen bearbeiten fest.</p><p class="hint">MotorWerk meldet sich bei Android Auto als Navigations-App an, weil nur diese frei zeichnen dürfen.</p>';
-const PRIVACY = '<div class="ds"><h4>Kurz gesagt</h4><ul><li>Kein Konto, keine Werbung, kein Tracking.</li><li>Motordaten, Fehlercodes und Fahrten bleiben auf deinem Handy.</li></ul><h4>Was ins Internet geht</h4><ul><li>Update-Prüfung: eine Abfrage bei GitHub (' + UPD_REPO + ').</li><li>Kartenhintergrund einer Fahrt: Kartenkacheln für den Ausschnitt der Route, je nach gewähltem Stil von CARTO, OpenStreetMap, OpenTopoMap oder Esri.</li><li>Feedback und CSV-Export nur, wenn du sie selbst über das Teilen-Menü verschickst.</li></ul><h4>Berechtigungen</h4><ul><li>Bluetooth: Verbindung zum Adapter.</li><li>Standort: Route der Fahrten.</li><li>Mitteilungen: Warnungen und Fehlercodes.</li><li>Über anderen Apps einblenden (optional): Neustart nach Updates.</li></ul></div>';
+const AA_HELP = !U ? '<ol class="how"><li>Android Auto › „Startbildschirm anpassen“ öffnen und MotorWerk anhaken.</li><li>Handy neu mit dem Auto verbinden.</li></ol><p>Fehlt MotorWerk in der Liste, muss die App einmal aus Google Play installiert werden. Android Auto zeigt sie nur dann.</p><p>Im Auto: Ein Tipp auf den Bildschirm oder auf den Pfeil wechselt die Seite, das Warndreieck zeigt die Fehlercodes. Welche Anzeigen erscheinen, legst du unter Live › Anzeigen bearbeiten fest.</p><p class="hint">MotorWerk meldet sich bei Android Auto als Navigations-App an, weil nur diese frei zeichnen dürfen.</p>' : '<p>Android Auto zeigt MotorWerk nur, wenn Android die App als „aus Google Play installiert“ führt. Der Schalter „Unbekannte Quellen“ in den Entwicklereinstellungen von Android Auto reicht für diese Art App nicht.</p><ol class="how"><li>Installiere MotorWerk mit einem Installer, der diese Markierung setzt (z. B. UnknownAuto zusammen mit Shizuku). Deine Daten bleiben dabei erhalten.</li><li>Android Auto › „Startbildschirm anpassen“ öffnen und MotorWerk anhaken.</li><li>Handy neu mit dem Auto verbinden.</li></ol><p><b>Updates:</b> Wähle im Update-Fenster „Nur herunterladen“ und installiere die Datei aus dem Ordner Downloads wieder mit demselben Installer. „Jetzt installieren“ würde die Markierung entfernen.</p><p>Im Auto: Ein Tipp auf den Bildschirm oder auf den Pfeil wechselt die Seite, das Warndreieck zeigt die Fehlercodes. Welche Anzeigen erscheinen, legst du unter Live › Anzeigen bearbeiten fest.</p><p class="hint">MotorWerk meldet sich bei Android Auto als Navigations-App an, weil nur diese frei zeichnen dürfen.</p>';
+const PRIVACY = '<div class="ds"><h4>Kurz gesagt</h4><ul><li>Kein Konto, keine Werbung, kein Tracking.</li><li>Motordaten, Fehlercodes und Fahrten bleiben auf deinem Handy.</li></ul><h4>Was ins Internet geht</h4><ul>' + (U ? '<li>Update-Prüfung: eine Abfrage bei GitHub (' + UPD_REPO + ').</li><li>Umzug zu Google Play: Schickst du Chris deine Google-Adresse, trägt Chris sie in der Play Console als Tester ein. Verschickt wird sie nur, wenn du es selbst antippst.</li>' : '') + '<li>Kartenhintergrund einer Fahrt: Kartenkacheln für den Ausschnitt der Route, je nach gewähltem Stil von CARTO, OpenStreetMap, OpenTopoMap oder Esri.</li><li>Feedback und CSV-Export nur, wenn du sie selbst über das Teilen-Menü verschickst.</li></ul><h4>Berechtigungen</h4><ul><li>Bluetooth: Verbindung zum Adapter.</li><li>Standort: Route der Fahrten.</li><li>Mitteilungen: Warnungen und Fehlercodes.</li>' + (U ? '<li>Über anderen Apps einblenden (optional): Neustart nach Updates.</li>' : '') + '</ul></div>';
 
 /* ---------- Einführung & Neuigkeiten (Vollbild beim Öffnen) ---------- */
 const ART = {
@@ -743,14 +748,17 @@ const INTRO = [
   {art: 'logo', t: 'Willkommen bei MotorWerk', p: 'MotorWerk zeigt dir live, was dein Motor gerade tut – am Handy und auf dem Bildschirm von Android Auto. Dazu Fehlercodes, Fahrten und eine Karte aller Signale deines Autos.'},
   {art: 'plug', t: 'Adapter einstecken, fertig', p: 'Du brauchst einen Bluetooth-OBD-Adapter wie den OBDLink MX+. Einmal in den Bluetooth-Einstellungen koppeln, hier auswählen – danach verbindet sich MotorWerk von selbst.'},
   {art: 'gauges', t: 'Deine Anzeigen', p: 'Tempo, Drehzahl, Kühlmittel, Verbrauch, Bordspannung und viele mehr. Du bestimmst Auswahl, Reihenfolge, Stil und Farbe. Tipp auf eine Anzeige, um sie zu ändern.'},
-  {art: 'car', t: 'Auf dem Autodisplay', p: 'Dieselben Anzeigen laufen in Android Auto. Ein Tipp wechselt die Seite. Damit Android Auto die App zeigt, muss sie auf besondere Weise installiert sein – die Anleitung steht in den Einstellungen.'},
+  {art: 'car', t: 'Auf dem Autodisplay', p: 'Dieselben Anzeigen laufen in Android Auto. Ein Tipp wechselt die Seite. ' + (!U ? 'Fehlt die App im Auto, hilft die Anleitung in den Einstellungen.' : 'Damit Android Auto die App zeigt, muss sie auf besondere Weise installiert sein – die Anleitung steht in den Einstellungen.')},
   {art: 'codes', t: 'Fehlercodes mit Klartext', p: 'Gespeicherte und vorläufige Codes samt Bedeutung, Freeze-Frame und Bereitschaftsmonitoren. Beim Verbinden prüft MotorWerk selbst und meldet sich bei einem neuen Code.'},
   {art: 'trip', t: 'Jede Fahrt, von selbst', p: 'Läuft der Motor, wird aufgezeichnet: Route, Tempo, Drehzahl, Verbrauch, starkes Bremsen. Alles bleibt auf deinem Handy und lässt sich als CSV teilen.'},
   {art: 'map', t: 'Die Signalkarte', p: 'Der Scan testet alle genormten Signale einzeln. Jeder Punkt ist ein Signal: grün antwortet, grau nicht. Was antwortet, wird mit einem Tipp zur Anzeige.'},
   {art: 'otto', t: 'Das ist Otto', p: 'Otto zeigt dir, ob die Verbindung steht: wach und fröhlich, wenn Daten fließen, verschlafen ohne Adapter. Tipp ihn an für einen Hinweis.'},
-  {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. Neue Versionen findet MotorWerk bei jedem Öffnen selbst.'}
+  {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. ' + (U ? 'Neue Versionen findet MotorWerk bei jedem Öffnen selbst.' : 'Neue Versionen kommen über Google Play.')}
 ];
 const NEWS = [
+  {v: '1.8', nur: 'direkt', art: 'car', t: 'MotorWerk zieht in den Play Store um', p: 'Das ist die letzte Version auf dem bisherigen Weg. Schick Chris deine Google-Adresse, dann bekommst du Updates künftig von selbst – und Android Auto zeigt MotorWerk ohne Umwege an.'},
+  {v: '1.8', nur: 'play', art: 'car', t: 'Jetzt aus dem Play Store', p: 'Updates kommen ab jetzt von selbst über Google Play. Android Auto zeigt MotorWerk damit ohne Umweg an: einmal unter „Startbildschirm anpassen“ anhaken, fertig.'},
+  {v: '1.8', nur: 'play', art: 'trip', t: 'Standort nur bei Benutzung', p: 'MotorWerk fragt den Standort nicht mehr dauerhaft ab. Startet die Aufzeichnung über das Auto-Bluetooth von selbst, beginnt die Route, sobald du MotorWerk kurz öffnest.'},
   {v: '1.7', art: 'trip', t: 'Neue Karte für deine Fahrten', p: 'Die Route liegt jetzt auf einer echten Karte zum Verschieben und Zoomen – dunkel, Standard, Gelände oder Satellit, auch im Vollbild. Tipp auf die Route oder fahre über den Verlauf: Karte und Diagramm zeigen dieselbe Stelle mit Tempo, Drehzahl und Uhrzeit.'},
   {v: '1.6', art: 'trip', t: 'Tankstopp trennt die Fahrt nicht mehr', p: 'Geht die Zündung aus, bleibt die Fahrt fünf Minuten offen. Fährst du in dieser Zeit weiter, läuft dieselbe Fahrt weiter – die Pause zählt nicht zur Fahrzeit. Danach endet die Messung still, ohne Fehlermeldung.'},
   {v: '1.5', art: 'plug', t: 'MotorWerk wartet auf die Zündung', p: 'Ist der Adapter erreichbar, das Auto aber noch aus, gibt MotorWerk nicht mehr nach wenigen Sekunden auf. Es bleibt bis zu zehn Minuten verbunden und legt los, sobald die Zündung an ist.'},
@@ -760,9 +768,9 @@ const NEWS = [
   {v: '1.2', art: 'trip', t: 'Fahrten zusammenlegen, aufteilen, teilen', p: 'Wurde eine Strecke in mehrere Abschnitte zerlegt? Unter Fahrten › „Fahrten zusammenlegen“ machst du wieder eine daraus. In der Fahrt selbst gibt es „Aufteilen“ und „Teilen“ – als Bild, Text oder CSV.'},
   {v: '1.2', art: 'gauges', t: 'Mehr Werte und ein Protokoll', p: 'MotorWerk fragt jetzt alle gewählten Signale direkt ab, statt sich auf die Liste eines einzelnen Steuergeräts zu verlassen. Fehlt trotzdem etwas: Einstellungen › Diagnoseprotokoll › Teilen.'},
   {v: '1.1', art: 'plug', t: 'Bluetooth LE und Adapter-Test', p: 'MotorWerk findet jetzt auch Adapter, die per Bluetooth LE verbunden werden. Der neue Adapter-Test zeigt in einer halben Minute, ob ein Adapter die Standardbefehle versteht. Unter Adapter wählen › LE-Adapter suchen.'},
-  {v: '1.1', art: 'car', t: 'Updates fürs Auto', p: 'Im Update-Fenster gibt es „Nur herunterladen“. So bleibt MotorWerk nach einem Update in Android Auto sichtbar. Die Anleitung in den Einstellungen erklärt den Weg.'},
+  {v: '1.1', nur: 'direkt', art: 'car', t: 'Updates fürs Auto', p: 'Im Update-Fenster gibt es „Nur herunterladen“. So bleibt MotorWerk nach einem Update in Android Auto sichtbar. Die Anleitung in den Einstellungen erklärt den Weg.'},
   {v: '1.0', art: 'logo', t: 'MotorWerk ist da', p: 'Live-Anzeigen am Handy und in Android Auto, Fehlercodes mit Klartext, automatische Fahrten mit Route und die Signalkarte. Mit Demo-Modus zum Ausprobieren ohne Adapter.'}
-];
+].filter(n => !n.nur || n.nur === (U ? 'direkt' : 'play'));
 const vNum = v => String(v || '0').split('.').reduce((a, x, i) => a + (+x || 0) / Math.pow(100, i), 0);
 let newsIdx = 0, newsList = [];
 function maybeShowNews() {
@@ -849,7 +857,7 @@ $('#fbSend').addEventListener('click', () => {
 /* ---------- Selbst-Update über den Repo-Kanal (latest.json) ---------- */
 let updInfo = null, sessionSkip = '';
 async function checkUpdate(manual) {
-  if (!manual && (!ui.autoUpdate || !N)) return;
+  if (!U || (!manual && !ui.autoUpdate)) return;
   if (!$('#upd').hidden) return;
   try {
     const res = await fetch('https://raw.githubusercontent.com/' + UPD_REPO + '/main/latest.json?t=' + Date.now(), {cache: 'no-store'});
@@ -870,41 +878,66 @@ function openUpd() {
   $('#updSub').textContent = 'Installiert: ' + VER + (u.size ? ' · ' + (u.size / 1048576).toFixed(2).replace('.', ',') + ' MB' : '') + (u.date ? ' · ' + new Date(u.date).toLocaleDateString('de-DE') : '');
   $('#updNotes').textContent = String(u.notes).replace(/[#*`]/g, '').trim() || 'Neue Version von MotorWerk.';
   $('#updBar').hidden = true; $('#updState').textContent = ''; $('#updGo').disabled = false; $('#updDl').disabled = false; $('#updGo').textContent = 'Jetzt installieren';
-  $('#updRelaunch').hidden = !N || N.canOverlay();
+  $('#updRelaunch').hidden = !U || U.canOverlay();
   $('#upd').hidden = false;
 }
 function closeUpd() { $('#upd').hidden = true; if (updInfo) sessionSkip = updInfo.tag; }
 $('#updClose').addEventListener('click', closeUpd);
-$('#relaunchAllow').addEventListener('click', () => N && N.allowOverlay());
+$('#relaunchAllow').addEventListener('click', () => U && U.allowOverlay());
 $('#updGo').addEventListener('click', () => {
-  if (!updInfo || !N) return;
-  if (!N.canInstall()) {
+  if (!updInfo || !U) return;
+  if (!U.canInstall()) {
     LS.set('pendingUpd', Object.assign({at: Date.now()}, updInfo));
     $('#updState').textContent = 'Erlaube MotorWerk einmalig „Unbekannte Apps installieren“. Danach geht es automatisch weiter.';
-    return N.allowInstall();
+    return U.allowInstall();
   }
   $('#updGo').disabled = true; $('#updGo').textContent = 'Lade herunter …';
   $('#updBar').hidden = false; $('#updFill').style.width = '0';
-  N.installUpdate(updInfo.url, updInfo.size, updInfo.sha);
+  U.installUpdate(updInfo.url, updInfo.size, updInfo.sha);
 });
 window.onUpdProgress = pc => {
   if (pc > 100) { $('#updFill').style.width = '100%'; $('#updGo').textContent = 'Installation läuft …'; $('#updState').textContent = 'Android fragt gleich nach der Bestätigung. Danach startet MotorWerk neu.'; return; }
   $('#updFill').style.width = pc + '%'; $('#updState').textContent = pc + ' %';
 };
 $('#updDl').addEventListener('click', () => {
-  if (!updInfo || !N) return;
+  if (!updInfo || !U) return;
   $('#updGo').disabled = true; $('#updDl').disabled = true;
   $('#updBar').hidden = false; $('#updFill').style.width = '0';
-  N.downloadUpdate(updInfo.url, updInfo.size, updInfo.sha, 'motorwerk-' + updInfo.tag + '-release.apk');
+  U.downloadUpdate(updInfo.url, updInfo.size, updInfo.sha, 'motorwerk-' + updInfo.tag + '-release.apk');
 });
 window.onUpdSaved = name => { $('#updGo').disabled = false; $('#updDl').disabled = false; $('#updFill').style.width = '100%'; $('#updState').textContent = 'Gespeichert unter Downloads: ' + name + '. Jetzt mit deinem Installer einspielen.'; };
 window.onUpdError = m => { $('#updDl').disabled = false; $('#updGo').disabled = false; $('#updGo').textContent = 'Erneut versuchen'; $('#updState').textContent = 'Fehler: ' + m; };
 function resumePendingUpdate() {
   const p = LS.get('pendingUpd', null); if (!p) return false;
   LS.set('pendingUpd', null);
-  if (Date.now() - p.at > 10 * 60000 || !N || !N.canInstall()) return false;
+  if (Date.now() - p.at > 10 * 60000 || !U || !U.canInstall()) return false;
   updInfo = p; openUpd(); setTimeout(() => $('#updGo').click(), 400); return true;
 }
+
+/* ---------- Umzug zu Google Play (nur Direkt-Fassung) ---------- */
+const MOVE_TEXT = 'Hallo Chris,\n\nbitte schalte mich für MotorWerk im Play Store frei.\n\nMeine Google-E-Mail-Adresse (die aus dem Play Store): ';
+function openMove() {
+  const sent = U.moveSent();
+  openSheet('MotorWerk zieht um', '<p>Neue Versionen gibt es ab jetzt nur noch über Google Play. Diese hier ist die letzte auf dem bisherigen Weg. Android Auto zeigt MotorWerk danach ohne Umwege an.</p>'
+    + '<p><b>1 · Adresse schicken</b><br>Schick Chris bitte möglichst bald die E-Mail-Adresse, mit der du im Play Store angemeldet bist. Ohne sie bekommst du keine Updates mehr.</p>'
+    + '<button class="btn solid wide" data-mv="send">Adresse an Chris schicken</button>'
+    + row('Adresse geschickt', sent ? 'MotorWerk erinnert dich nicht mehr daran.' : 'Bis dahin erinnert dich MotorWerk alle zwei Tage.', '<label class="sw"><input type="checkbox" id="moveSent" ' + (sent ? 'checked' : '') + '><span></span></label>')
+    + '<p><b>2 · Im Play Store installieren</b><br>Sobald Chris dich freigeschaltet hat: Link öffnen, Einladung annehmen und installieren. Bitte diese App vorher nicht löschen, dann bleiben deine Fahrten und Einstellungen erhalten.</p>'
+    + '<button class="btn wide" data-mv="play">Link zum Play Store öffnen</button>');
+}
+/* Einmal je Start, bis die Adresse geschickt ist. Wartet, bis Neuigkeiten und andere Fenster zu sind. */
+let moveShown = false;
+function maybeMove() {
+  if (!U || moveShown || U.moveSent() || $('#splash') || ['#news', '#upd', '#sheet', '#fb', '#tripView'].some(i => !$(i).hidden)) return;
+  moveShown = true; openMove();
+}
+$('#sheet').addEventListener('click', e => {
+  const b = e.target.closest('[data-mv]'); if (!b) return;
+  if (b.dataset.mv === 'send') N.share('MotorWerk: Einladung für den Play Store', MOVE_TEXT);
+  else N.openUrl(U.playLink());
+});
+$('#sheet').addEventListener('change', e => { if (e.target.id === 'moveSent') { U.setMoveSent(e.target.checked); openMove(); } });
+setInterval(() => { if (!document.hidden) maybeMove(); }, 1500);
 
 /* ---------- Laufende Aktualisierung ---------- */
 function applyKeepOn() { N && N.keepOn(!!(ui.keepOn && view === 'live' && st.s === 2 && !document.hidden)); }
@@ -964,4 +997,4 @@ loadCat(); loadState(); renderHero(); renderSetup(); renderGauges();
 })();
 setTimeout(() => { if (N && ui.autoConnect && st.s === 0 && !firstRun && (st.demo || (st.dev && perms().bt))) connect(); }, 1700);
 setTimeout(() => { if (!resumePendingUpdate()) checkUpdate(false); }, 2600);
-setTimeout(() => { try { const v = N ? N.updatedTo() : ''; if (v) toast('MotorWerk ' + v + ' ist installiert'); } catch (e) {} }, 2300);
+setTimeout(() => { try { const v = U ? U.updatedTo() : ''; if (v) toast('MotorWerk ' + v + ' ist installiert'); } catch (e) {} }, 2300);
