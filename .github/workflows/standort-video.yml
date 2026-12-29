@@ -28,7 +28,7 @@ jobs:
           ls "$ANDROID_HOME/platforms"
       - name: Test-APK bauen (nur hier nimmt das simulierte Auto den Standort des Emulators)
         run: |
-          sed -i 's/if (sim != null) {$/if (sim != null \&\& loc == null) {/' app/src/main/java/de/hitzler/motorwerk/ObdService.java
+          sed -i 's/if (sim != null) {$/if (false) {/' app/src/main/java/de/hitzler/motorwerk/ObdService.java
           git diff --stat
           gradle --no-daemon -q assemblePlayDebug
       - name: Werkzeuge und KVM

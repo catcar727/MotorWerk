@@ -216,6 +216,11 @@ def film():
         shot("4-route")
         info = js("JSON.stringify([tv.gps, tv.dur, tv.lat.filter(x => x != null).length, tv.lat[0], tv.lon[0]])")
     print("Fahrt:", info)
+    # Nur als Test, nicht im Video: laden alle Kartenstile?
+    for stil in ("osm", "topo", "sat"):
+        js(f"document.querySelector('[data-map={stil}]').click(); 1")
+        time.sleep(5)
+        shot("karte-" + stil)
     gps, _, n, lat, lon = json.loads(info)
     if not gps or n < 30 or abs(lat - 48.15) > 0.05 or abs(lon - 11.58) > 0.05:
         raise RuntimeError("Die Route stammt nicht aus dem GPS des Emulators")

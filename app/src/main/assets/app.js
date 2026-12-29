@@ -447,7 +447,8 @@ function prep(cv) { const r = cv.getBoundingClientRect(), d = window.devicePixel
 const speedCol = v => v == null ? '#7d7d7d' : v < 30 ? '#7cc08a' : v < 70 ? '#e8d04b' : v < 110 ? '#e8b04b' : '#e5674f';
 /* ---------- Karte der Fahrt (Leaflet) ---------- */
 const MAPS = {
-  dark: ['Dunkel', 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {subdomains: 'abcd', maxZoom: 20, attribution: '© OpenStreetMap · © CARTO'}],
+  // Dunkel = OpenStreetMap, per CSS abgedunkelt (CARTO verlangt seit September 2026 einen Schlüssel)
+  dark: ['Dunkel', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '© OpenStreetMap'}],
   osm: ['Standard', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '© OpenStreetMap'}],
   topo: ['Gelände', 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {subdomains: 'abc', maxZoom: 17, attribution: '© OpenStreetMap, SRTM · © OpenTopoMap'}],
   sat: ['Satellit', 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom: 19, attribution: '© Esri, Maxar, Earthstar Geographics'}]
@@ -466,6 +467,7 @@ function setMapLayer(k) {
   mapLayer = L.tileLayer(MAPS[k][1], Object.assign({detectRetina: false}, MAPS[k][2])).addTo(map);
   mapLayer.bringToBack();
   $('#map').classList.toggle('light', k !== 'dark' && k !== 'sat');
+  $('#map').classList.toggle('dunkel', k === 'dark');
 }
 function killMap() { if (map) { try { map.remove(); } catch (e) {} } map = null; mapLayer = null; mapCursor = null; mapPts = []; tvMark = null; }
 function buildMap() {
@@ -730,7 +732,7 @@ $('#settings').addEventListener('click', e => {
   }
 });
 const AA_HELP = !U ? '<ol class="how"><li>Android Auto › „Startbildschirm anpassen“ öffnen und MotorWerk anhaken.</li><li>Handy neu mit dem Auto verbinden.</li></ol><p>Fehlt MotorWerk in der Liste, muss die App einmal aus Google Play installiert werden. Android Auto zeigt sie nur dann.</p><p>Im Auto: Ein Tipp auf den Bildschirm oder auf den Pfeil wechselt die Seite, das Warndreieck zeigt die Fehlercodes. Welche Anzeigen erscheinen, legst du unter Live › Anzeigen bearbeiten fest.</p><p class="hint">MotorWerk meldet sich bei Android Auto als Navigations-App an, weil nur diese frei zeichnen dürfen.</p>' : '<p>Android Auto zeigt MotorWerk nur, wenn Android die App als „aus Google Play installiert“ führt. Der Schalter „Unbekannte Quellen“ in den Entwicklereinstellungen von Android Auto reicht für diese Art App nicht.</p><ol class="how"><li>Installiere MotorWerk mit einem Installer, der diese Markierung setzt (z. B. UnknownAuto zusammen mit Shizuku). Deine Daten bleiben dabei erhalten.</li><li>Android Auto › „Startbildschirm anpassen“ öffnen und MotorWerk anhaken.</li><li>Handy neu mit dem Auto verbinden.</li></ol><p><b>Updates:</b> Wähle im Update-Fenster „Nur herunterladen“ und installiere die Datei aus dem Ordner Downloads wieder mit demselben Installer. „Jetzt installieren“ würde die Markierung entfernen.</p><p>Im Auto: Ein Tipp auf den Bildschirm oder auf den Pfeil wechselt die Seite, das Warndreieck zeigt die Fehlercodes. Welche Anzeigen erscheinen, legst du unter Live › Anzeigen bearbeiten fest.</p><p class="hint">MotorWerk meldet sich bei Android Auto als Navigations-App an, weil nur diese frei zeichnen dürfen.</p>';
-const PRIVACY = '<div class="ds"><h4>Kurz gesagt</h4><ul><li>Kein Konto, keine Werbung, kein Tracking.</li><li>Motordaten, Fehlercodes und Fahrten bleiben auf deinem Handy.</li></ul><h4>Was ins Internet geht</h4><ul>' + (U ? '<li>Update-Prüfung: eine Abfrage bei GitHub (' + UPD_REPO + ').</li><li>Umzug zu Google Play: Schickst du Chris deine Google-Adresse, trägt Chris sie in der Play Console als Tester ein. Verschickt wird sie nur, wenn du es selbst antippst.</li>' : '') + '<li>Kartenhintergrund einer Fahrt: Kartenkacheln für den Ausschnitt der Route, je nach gewähltem Stil von CARTO, OpenStreetMap, OpenTopoMap oder Esri.</li><li>Feedback und CSV-Export nur, wenn du sie selbst über das Teilen-Menü verschickst.</li></ul><h4>Berechtigungen</h4><ul><li>Bluetooth: Verbindung zum Adapter.</li><li>Standort: Route der Fahrten, mit „Immer zulassen“ auch beim Autostart, wenn die App geschlossen ist.</li><li>Mitteilungen: Warnungen und Fehlercodes.</li>' + (U ? '<li>Über anderen Apps einblenden (optional): Neustart nach Updates.</li>' : '') + '</ul></div>';
+const PRIVACY = '<div class="ds"><h4>Kurz gesagt</h4><ul><li>Kein Konto, keine Werbung, kein Tracking.</li><li>Motordaten, Fehlercodes und Fahrten bleiben auf deinem Handy.</li></ul><h4>Was ins Internet geht</h4><ul>' + (U ? '<li>Update-Prüfung: eine Abfrage bei GitHub (' + UPD_REPO + ').</li><li>Umzug zu Google Play: Schickst du Chris deine Google-Adresse, trägt Chris sie in der Play Console als Tester ein. Verschickt wird sie nur, wenn du es selbst antippst.</li>' : '') + '<li>Kartenhintergrund einer Fahrt: Kartenkacheln für den Ausschnitt der Route, je nach gewähltem Stil von OpenStreetMap, OpenTopoMap oder Esri.</li><li>Feedback und CSV-Export nur, wenn du sie selbst über das Teilen-Menü verschickst.</li></ul><h4>Berechtigungen</h4><ul><li>Bluetooth: Verbindung zum Adapter.</li><li>Standort: Route der Fahrten, mit „Immer zulassen“ auch beim Autostart, wenn die App geschlossen ist.</li><li>Mitteilungen: Warnungen und Fehlercodes.</li>' + (U ? '<li>Über anderen Apps einblenden (optional): Neustart nach Updates.</li>' : '') + '</ul></div>';
 
 /* ---------- Einführung & Neuigkeiten (Vollbild beim Öffnen) ---------- */
 const ART = {
@@ -756,6 +758,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. ' + (U ? 'Neue Versionen findet MotorWerk bei jedem Öffnen selbst.' : 'Neue Versionen kommen über Google Play.')}
 ];
 const NEWS = [
+  {v: '1.9', art: 'trip', t: 'Dunkle Karte repariert', p: 'Auf der dunklen Karte deiner Fahrten stand „API KEY REQUIRED“, weil der Kartenanbieter CARTO jetzt einen Schlüssel verlangt. Die dunkle Karte kommt nun von OpenStreetMap.'},
   {v: '1.8', nur: 'direkt', art: 'car', t: 'MotorWerk zieht in den Play Store um', p: 'Das ist die letzte Version auf dem bisherigen Weg. Schick Chris deine Google-Adresse, dann bekommst du Updates künftig von selbst – und Android Auto zeigt MotorWerk ohne Umwege an.'},
   {v: '1.8', nur: 'play', art: 'car', t: 'Jetzt aus dem Play Store', p: 'Updates kommen ab jetzt von selbst über Google Play. Android Auto zeigt MotorWerk damit ohne Umweg an: einmal unter „Startbildschirm anpassen“ anhaken, fertig.'},
   {v: '1.7', art: 'trip', t: 'Neue Karte für deine Fahrten', p: 'Die Route liegt jetzt auf einer echten Karte zum Verschieben und Zoomen – dunkel, Standard, Gelände oder Satellit, auch im Vollbild. Tipp auf die Route oder fahre über den Verlauf: Karte und Diagramm zeigen dieselbe Stelle mit Tempo, Drehzahl und Uhrzeit.'},

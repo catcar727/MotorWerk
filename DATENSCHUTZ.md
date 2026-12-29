@@ -22,7 +22,7 @@ MotorWerk erfasst deinen Standort, um die Route deiner Fahrten aufzuzeichnen. Da
 Mit „Immer zulassen“ zeichnet die App die Route auch auf, **wenn sie geschlossen ist oder nicht benutzt wird**: Verbindet sich dein Handy mit einem von dir gewählten Bluetooth-Gerät im Auto, startet die Aufzeichnung von selbst. Das ist freiwillig, die App fragt vorher und funktioniert auch ohne. Gespeichert wird die Route nur auf deinem Gerät. Siehst du sie dir auf der Karte an, lädt die App passende Kartenbilder, siehe unten.
 
 ## Was ins Internet geht
-Öffnest du eine Fahrt, lädt die App den Kartenhintergrund. Der jeweilige Anbieter sieht dabei deine IP-Adresse und den angezeigten Kartenausschnitt: CARTO, OpenStreetMap, OpenTopoMap oder Esri, je nach gewähltem Kartenstil. Sonst sendet die App nichts.
+Öffnest du eine Fahrt, lädt die App den Kartenhintergrund. Der jeweilige Anbieter sieht dabei deine IP-Adresse und den angezeigten Kartenausschnitt: OpenStreetMap, OpenTopoMap oder Esri, je nach gewähltem Kartenstil. Sonst sendet die App nichts.
 
 ## Teilen
 Fahrten, Diagnoseprotokoll und Feedback werden nur verschickt, wenn du es selbst über das Teilen-Menü auslöst. Das Diagnoseprotokoll enthält den Dialog mit dem Fahrzeug; darin kann auch die Fahrgestellnummer stehen.

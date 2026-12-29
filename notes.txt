@@ -1,3 +1,6 @@
+MotorWerk 1.9
+- Dunkle Karte: OpenStreetMap statt CARTO (CARTO verlangt seit September 2026 einen API-Schlüssel)
+
 MotorWerk 1.8
 - Eigene Fassung für Google Play: ohne eigenen Updater
 - Hinweis vor der Abfrage „Standort immer zulassen“
