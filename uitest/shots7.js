@@ -2,7 +2,7 @@ const { chromium } = require('playwright'); const path = require('path');
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({viewport: {width: 360, height: 800}, deviceScaleFactor: 2});
-  await ctx.addInitScript(() => { window.__play = true; localStorage.setItem('mw_newsSeen', '"2.1"'); localStorage.setItem('mock_s', '2'); });
+  await ctx.addInitScript(() => { window.__play = true; localStorage.setItem('mw_newsSeen', '"9.9"'); localStorage.setItem('mock_s', '2'); });
   await ctx.addInitScript({path: path.join(__dirname, 'mock.js')});
   await ctx.route('https://**', r => r.abort());
   const p = await ctx.newPage(); p.setDefaultTimeout(5000); const errs = []; p.on('pageerror', e => errs.push(String(e)));
