@@ -1,3 +1,12 @@
+MotorWerk 1.9
+- Dunkle Karte: OpenStreetMap statt CARTO (CARTO verlangt seit September 2026 einen API-Schlüssel)
+
+MotorWerk 1.8
+- Eigene Fassung für Google Play: ohne eigenen Updater
+- Hinweis vor der Abfrage „Standort immer zulassen“
+- Direkt-Fassung: Umzugshinweis mit Erinnerung alle zwei Tage, bis die Google-Adresse geschickt ist
+- Dienst meldet den Standort neu an, sobald die App sichtbar wird
+
 MotorWerk 1.7
 - Fahrt-Karte mit Leaflet 1.9.4 (BSD-2-Clause): CARTO dark, OSM, OpenTopoMap, Esri World Imagery; Vollbild
 - Route und Verlauf verknüpft (Tipp zeigt Stelle und Werte)

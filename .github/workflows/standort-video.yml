@@ -1,0 +1,79 @@
+name: Standort-Video aufnehmen
+
+# Erzeugt das Video, das Google Play für den Standort im Hintergrund verlangt.
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["tools/video/**", ".github/workflows/standort-video.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.14.3'
+      - name: Android 17 SDK installieren
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" > /dev/null || true
+          ls "$ANDROID_HOME/platforms"
+      - name: Test-APK bauen (nur hier nimmt das simulierte Auto den Standort des Emulators)
+        run: |
+          sed -i 's/if (sim != null) {$/if (false) {/' app/src/main/java/de/hitzler/motorwerk/ObdService.java
+          git diff --stat
+          gradle --no-daemon -q assemblePlayDebug
+      - name: Werkzeuge und KVM
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core > /dev/null
+          pip install -q websocket-client==1.8.0
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          mkdir -p out
+      - name: Aufnehmen
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disk-size: 4096M
+          emulator-boot-timeout: 300
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-metrics -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: adb install -r app/build/outputs/apk/play/debug/app-play-debug.apk && python3 -u tools/video/aufnahme.py > out/protokoll.txt 2>&1
+      - name: Ergebnis bereitstellen
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: standort-video
+          path: |
+            out/*.png
+            out/*.txt
+            out/motorwerk-standort.mp4
+      - name: Protokoll und kleine Vorschaubilder ins Log
+        if: always()
+        run: |
+          cat out/protokoll.txt || true
+          grep -iE "motorwerk|AndroidRuntime|ForegroundService" out/logcat.txt | tail -60 | cut -c1-300 || true
+          for f in out/*.png; do
+            [ -s "$f" ] || continue
+            ffmpeg -loglevel error -y -i "$f" -vf scale=400:-2 -q:v 6 /tmp/v.jpg
+            echo "BILD $(basename "$f") $(base64 -w0 /tmp/v.jpg)"
+          done
+      - name: Video auf den Arbeitszweig legen
+        run: |
+          mkdir -p docs && cp out/motorwerk-standort.mp4 docs/motorwerk-standort.mp4
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/motorwerk-standort.mp4
+          git commit -m "Video für Googles Standort-Erklärung"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

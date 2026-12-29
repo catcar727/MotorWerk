@@ -1,0 +1,40 @@
+name: Umzug-Update prüfen
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["tools/umzugtest/**", ".github/workflows/umzugtest.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: KVM
+        timeout-minutes: 3
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          pip install -q pillow
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disk-size: 4096M
+          emulator-boot-timeout: 300
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-metrics -noaudio -no-boot-anim -camera-back none
+          script: bash tools/umzugtest/test.sh
+      - name: Vorschaubilder ins Log
+        if: always()
+        run: |
+          for f in out/*.png; do
+            [ -s "$f" ] || continue
+            python3 -c "import sys; from PIL import Image; i = Image.open(sys.argv[1]).convert('RGB'); i.thumbnail((400, 900)); i.save('/tmp/v.jpg', quality=70)" "$f"
+            echo "BILD $(basename "$f") $(base64 -w0 /tmp/v.jpg)"
+          done

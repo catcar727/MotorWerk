@@ -277,6 +277,7 @@ input[type=range]{width:100%;margin:14px 0 6px;accent-color:#fff;height:28px}
 /* Karte */
 #mapWrap{position:relative;border-radius:14px;overflow:hidden;background:#0a0a0a;height:320px}
 #map{position:absolute;inset:0;background:#0a0a0a;font-family:'Manrope',system-ui,sans-serif}
+#map.dunkel .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) saturate(.35) brightness(.85) contrast(.95)}
 #mapWrap.full{position:fixed;inset:0;z-index:1800;border-radius:0;height:auto}
 #mapFull{position:absolute;top:10px;right:10px;z-index:900;background:rgba(0,0,0,.72)}
 #mapWrap.full #mapFull{top:calc(var(--sat) + 12px);right:14px}
