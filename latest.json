@@ -1,11 +1,11 @@
 {
  "app": "MotorWerk",
  "package": "de.hitzler.motorwerk",
- "version": "1.7",
- "versionCode": 1007,
- "url": "https://raw.githubusercontent.com/catcar727/MotorWerk/main/apk/motorwerk-1.7-release.apk",
- "size": 2338312,
- "sha256": "cecdefa03f84cc8c0bd3a18dc699ef93a66b0217897d4bf5d0a2a72482df6439",
+ "version": "1.9",
+ "versionCode": 1009,
+ "url": "https://raw.githubusercontent.com/catcar727/MotorWerk/main/apk/motorwerk-1.9-release.apk",
+ "size": 2252756,
+ "sha256": "aa342f778a64e911dff841a318d86cb1a0faebf187d54ef42bf9721c567c081a",
  "date": "2026-12-29",
- "notes": "Neue Karte für Fahrten: verschieben und zoomen, vier Kartenstile (Dunkel, Standard, Gelände, Satellit), Vollbild. Tipp auf Route oder Verlauf zeigt dieselbe Stelle mit Tempo, Drehzahl und Uhrzeit."
+ "notes": "MotorWerk zieht zu Google Play um: Schick Chris deine Google-Adresse, dann kommen Updates künftig aus dem Play Store. Die dunkle Karte deiner Fahrten funktioniert wieder."
 }
