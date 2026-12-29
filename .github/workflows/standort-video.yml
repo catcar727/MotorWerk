@@ -7,7 +7,7 @@ on:
     paths: ["tools/video/**", ".github/workflows/standort-video.yml"]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   video:
@@ -59,3 +59,21 @@ jobs:
             out/*.png
             out/*.txt
             out/motorwerk-standort.mp4
+      - name: Protokoll und kleine Vorschaubilder ins Log
+        if: always()
+        run: |
+          cat out/protokoll.txt || true
+          grep -iE "motorwerk|AndroidRuntime|ForegroundService" out/logcat.txt | tail -60 | cut -c1-300 || true
+          for f in out/*.png; do
+            [ -s "$f" ] || continue
+            ffmpeg -loglevel error -y -i "$f" -vf scale=400:-2 -q:v 6 /tmp/v.jpg
+            echo "BILD $(basename "$f") $(base64 -w0 /tmp/v.jpg)"
+          done
+      - name: Video auf den Arbeitszweig legen
+        run: |
+          mkdir -p docs && cp out/motorwerk-standort.mp4 docs/motorwerk-standort.mp4
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/motorwerk-standort.mp4
+          git commit -m "Video für Googles Standort-Erklärung"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
