@@ -1,6 +1,7 @@
 MotorWerk 2.1 (nur Google Play, 102001)
 - Farbe nach Wert am Handy und in Android Auto: Temperaturen blau bis rot, Drehzahl/Last/Ladedruck/Verbrauch grün-gelb-rot; Rot beginnt an der Warnschwelle. Pro Anzeige änderbar (Feld "c": akzent, temp, ampel; ohne Feld automatisch)
 - Drei neue Stile: Halbkreis (halb), Säule (saeule), Blöcke (block)
+- Einstellungen in acht Bereiche gegliedert (Übersicht, Tipp öffnet den Bereich); Bereich Updates in der Play-Fassung mit Knopf zum Play Store
 - Android Auto: frei zusammengestellte Seiten (auto.pages = [{tiles, layout}], je 1 bis 4 Anzeigen); Anzeigen seitenweise verschieben, Seiten tauschen und löschen; alte Einstellungen (auto.tiles + perPage) werden einmalig umgewandelt
 
 MotorWerk 2.0 (nur Google Play)

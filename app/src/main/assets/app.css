@@ -341,3 +341,12 @@ input[type=range]{width:100%;margin:14px 0 6px;accent-color:#fff;height:28px}
 
 button.pg-t{display:flex;justify-content:space-between;align-items:baseline;width:100%;background:none;border-left:0;border-right:0;border-bottom:0;font-family:inherit;text-align:left;cursor:pointer}
 button.pg-t span{font-weight:400;letter-spacing:0;text-transform:none;color:var(--mu);font-size:12px}
+
+/* Einstellungen in Bereichen */
+button.set.cat{width:100%;background:none;border-left:0;border-right:0;border-bottom:0;color:inherit;font:inherit;text-align:left;cursor:pointer;padding-top:18px;padding-bottom:18px}
+button.set.cat:first-child{border-top:0}
+button.set.cat .l{font-size:17px}
+.chev{color:var(--mu);font-size:22px;font-weight:200;flex:none}
+.set-back{background:none;border:0;color:var(--tx2);font:inherit;font-size:14px;padding:6px 0;cursor:pointer}
+.page-t.sub{margin-top:4px}
+.set.first{border-top:0}

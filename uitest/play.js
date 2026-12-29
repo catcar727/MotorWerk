@@ -29,8 +29,10 @@ const path = require('path');
   await p.evaluate(() => { N.command('scan'); renderSig(); }); await p.waitForTimeout(400);
   await p.evaluate(() => document.querySelector('#v-car').scrollTo(0, 0)); await p.waitForTimeout(200); await out('play_4');
   await p.click('#nav [data-v="set"]'); await p.waitForTimeout(300); await out('play_5');
-  res.set = bad.test(await p.evaluate(() => document.querySelector('#settings').textContent));
-  for (const a of ['aa', 'priv']) { await p.evaluate(a => document.querySelector('[data-act="' + a + '"]').click(), a); await p.waitForTimeout(300); res[a] = bad.test(await p.evaluate(() => document.querySelector('#sheet').textContent)); if (a === 'aa') await out('play_aa'); await p.click('#sheetClose'); }
+  // Einstellungen sind in Bereiche gegliedert: jeden Bereich öffnen und den Text sammeln
+  res.set = await p.evaluate(bad => { let t = ''; const n = document.querySelectorAll('.set.cat').length; for (let i = 0; i < n; i++) { setCat = i; renderSettings(); t += document.querySelector('#settings').textContent; } setCat = null; renderSettings(); return new RegExp(bad).test(t); }, bad.source);
+  const catOf = {aa: 1, priv: 7};
+  for (const a of ['aa', 'priv']) { await p.click('.set.cat[data-cat="' + catOf[a] + '"]'); await p.evaluate(a => document.querySelector('[data-act="' + a + '"]').click(), a); await p.waitForTimeout(300); res[a] = bad.test(await p.evaluate(() => document.querySelector('#sheet').textContent)); if (a === 'aa') await out('play_aa'); await p.click('#sheetClose'); await p.click('[data-act="setBack"]'); }
   res.upd = await p.evaluate(() => { checkUpdate(true); return document.querySelector('#upd').hidden; });
   console.log(JSON.stringify({res, net, errs}));
   await b.close();

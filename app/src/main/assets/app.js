@@ -856,7 +856,7 @@ function show(v) {
   if (v === 'live') { renderHero(); renderSetup(); }
   if (v === 'trips') renderTrips();
   if (v === 'car') { loadCat(); renderCar(); }
-  if (v === 'set') renderSettings();
+  if (v === 'set') { setCat = null; renderSettings(); }
   applyKeepOn();
 }
 $('#nav').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) show(b.dataset.v); });
@@ -886,7 +886,7 @@ function renderSettings() {
   h += row('Schaltempfehlung', 'Pfeil nach oben ab der Schaltdrehzahl, Pfeil nach unten bei zu niedriger Drehzahl unter Last – am Handy und im Leuchtband', sw('shiftOn', cfg.shift.on));
   h += '<div class="set col"><div class="l">Schaltdrehzahl<small>Ab hier ist das Leuchtband voll</small></div><div class="chips">' + SHIFTS.map(n => `<button class="chip ${cfg.shift.rpm === n ? 'on' : ''}" data-srpm="${n}">${de(n)}</button>`).join('') + '</div></div>';
   h += row('0–100 km/h', 'Misst von selbst bei jedem Start aus dem Stand', '<button class="btn" data-act="sprint">Zeiten</button>');
-  h += '<div class="sec-t">Farbe</div>';
+  h += '<div class="sec-t">Aussehen</div>';
   h += '<div class="set"><div class="colors">' + COLORS.map(c => `<button style="background:${c}" class="${cfg.accent === c ? 'on' : ''}" data-col="${c}" aria-label="Farbe"></button>`).join('') + '</div></div>';
   h += '<div class="set col"><div class="l">Nachtfarbe<small>Gedämpfte Schrift und eigene Farbe bei Dunkelheit. Automatisch: im Auto mit dem Nachtmodus des Autos, am Handy von 20 bis 6 Uhr</small></div><div class="chips">' + [['auto', 'Automatisch'], ['an', 'Immer'], ['aus', 'Aus']].map(n => `<button class="chip ${cfg.night === n[0] ? 'on' : ''}" data-night="${n[0]}">${n[1]}</button>`).join('') + '</div>' +
     '<div class="colors" style="margin-top:12px">' + NIGHTS.map(c => `<button style="background:${c}" class="${cfg.nightAccent === c ? 'on' : ''}" data-ncol="${c}" aria-label="Nachtfarbe"></button>`).join('') + '</div></div>';
@@ -906,15 +906,40 @@ function renderSettings() {
     h += row('Jetzt nach Updates suchen', LS.get('updLast', ''), '<button class="btn" data-act="updCheck">Suchen</button>');
     h += row('Nach dem Update automatisch starten', ov ? 'Ist eingerichtet' : 'Braucht einmalig „Über anderen Apps einblenden“. Ohne: Meldung zum Öffnen.', ov ? okMark : '<button class="btn" data-act="relaunch">Einrichten</button>');
   }
+  if (!U) {
+    // Play-Fassung: Updates kommen aus Google Play – von hier aus direkt dorthin
+    h += '<div class="sec-t">Updates</div>';
+    h += row('Installierte Version', 'MotorWerk ' + VER, '');
+    h += row('Im Play Store nachsehen', 'Öffnet MotorWerk im Play Store. Gibt es eine neue Version, steht dort „Aktualisieren“', '<button class="btn" data-act="playUpd">Play Store</button>');
+    h += '<p class="hint">Neue Versionen kommen über Google Play. Meist lädt das Handy sie von selbst, sobald es im WLAN ist und lädt. Nach einer Veröffentlichung kann es etwas dauern, bis sie im Play Store erscheint.</p>';
+  }
   h += '<div class="sec-t">Info &amp; Hilfe</div>';
   h += row('Neuigkeiten', 'Was sich in den letzten Versionen getan hat', '<button class="btn" data-act="news">Ansehen</button>');
   h += row('Einführung', 'Was MotorWerk alles kann', '<button class="btn" data-act="intro">Ansehen</button>');
   h += row('Diagnoseprotokoll', 'Mitschnitt des Adapter-Dialogs – hilft, wenn Werte fehlen', '<button class="btn" data-act="diag">Teilen</button>');
   h += row('Feedback', 'Lob, Fehler oder Wünsche teilen', '<button class="btn" data-act="fb">Senden</button>');
   h += row('Datenschutz', 'Kein Konto, kein Tracking, keine Datenweitergabe', '<button class="btn" data-act="priv">Lesen</button>');
-  h += `<div class="foot">MotorWerk ${VER}<br>${N ? esc(N.deviceInfo()) : ''}</div>`;
+  const foot = `<div class="foot">MotorWerk ${VER}<br>${N ? esc(N.deviceInfo()) : ''}</div>`;
+  // In Bereiche zerlegen: erst die Übersicht, ein Tipp öffnet den Bereich
+  const secs = h.split('<div class="sec-t">').slice(1).map(x => { const i = x.indexOf('</div>'); return {t: x.slice(0, i), body: x.slice(i + 6)}; });
+  const cb2 = st.carBtList || [];
+  const sum = {
+    'Verbindung': (st.devName ? esc(st.devName) : 'Noch kein Adapter') + ' · Autostart ' + (cb2.length ? 'an' : 'aus') + (st.demo ? ' · Demo' : ''),
+    'Android Auto': pgs + (pgs === 1 ? ' Seite' : ' Seiten') + ' · Leuchtband ' + (cfg.auto.band ? 'an' : 'aus') + ' · Seitenwechsel ' + (cfg.auto.standPage || cfg.auto.drivePage ? 'an' : 'aus'),
+    'Schalten &amp; Messen': 'Schaltempfehlung ' + (cfg.shift.on ? 'ab ' + de(cfg.shift.rpm) + ' U/min' : 'aus') + ' · 0–100-Zeiten',
+    'Aussehen': 'Akzentfarbe · Nachtfarbe ' + ({auto: 'automatisch', an: 'immer', aus: 'aus'})[cfg.night],
+    'Fahrten &amp; Warnungen': 'Aufzeichnung ' + (cfg.autoTrip ? 'an' : 'aus') + ' · Warnungen ' + (cfg.alerts ? 'an' : 'aus'),
+    'Berechtigungen': p.bt && p.loc && p.notif ? (p.bg ? 'Alles erlaubt' : 'Erlaubt · Standort nicht „Immer“') : 'Es fehlt noch etwas',
+    'Updates': 'Version ' + VER + (U ? '' : ' · über Google Play'),
+    'Info &amp; Hilfe': 'Neuigkeiten · Einführung · Diagnoseprotokoll · Datenschutz'
+  };
+  const cur = setCat == null ? null : secs[setCat];
+  if (cur) h = '<button class="set-back" data-act="setBack">‹ Einstellungen</button><div class="page-t sub">' + cur.t + '</div>' + cur.body.replace(/^<div class="set/, '<div class="set first') + foot;
+  else { setCat = null; h = secs.map((x, i) => `<button class="set cat" data-cat="${i}"><div class="l">${x.t}<small>${sum[x.t] || ''}</small></div><span class="chev">›</span></button>`).join('') + foot; }
   $('#settings').innerHTML = h;
+  const ttl = $('#v-set > .page-t'); if (ttl) ttl.hidden = !!cur;
 }
+let setCat = null;
 $('#settings').addEventListener('change', e => {
   const k = e.target.dataset.set; if (!k) return;
   const v = e.target.checked;
@@ -926,6 +951,7 @@ $('#settings').addEventListener('change', e => {
   renderSettings();
 });
 $('#settings').addEventListener('click', e => {
+  const ct = e.target.closest('[data-cat]'); if (ct) { setCat = +ct.dataset.cat; renderSettings(); return window.scrollTo(0, 0); }
   const cd = e.target.closest('.chip, [data-ncol]');
   if (cd) {
     const d = cd.dataset;
@@ -939,6 +965,8 @@ $('#settings').addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   switch (b.dataset.act) {
     case 'dev': return pickDevice();
+    case 'setBack': setCat = null; renderSettings(); return window.scrollTo(0, 0);
+    case 'playUpd': return N.openUrl('https://play.google.com/store/apps/details?id=de.hitzler.motorwerk');
     case 'autoEdit': tgt = 'auto'; show('live'); return renderGauges();
     case 'sprint': return sprintSheet();
     case 'carBt': return pickCarBt();
@@ -982,6 +1010,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. ' + (U ? 'Neue Versionen findet MotorWerk bei jedem Öffnen selbst.' : 'Neue Versionen kommen über Google Play.')}
 ];
 const NEWS = [
+  {v: '2.1', art: 'gauges', t: 'Einstellungen aufgeräumt', p: 'Die Einstellungen sind jetzt in Bereiche gegliedert: Verbindung, Android Auto, Schalten & Messen, Aussehen, Fahrten & Warnungen, Berechtigungen, Updates, Info & Hilfe. Unter „Updates“ kommst du direkt zu MotorWerk im Play Store.'},
   {v: '2.1', art: 'gauges', t: 'Farbe nach Wert – auch im Auto', p: 'Temperaturen laufen jetzt von Blau (kalt) über Grün nach Rot (heiß), Drehzahl, Last und Ladedruck von Grün über Gelb nach Rot. Am Handy und in Android Auto gleich. Pro Anzeige änderbar: Anzeige antippen, „Farbe“.'},
   {v: '2.1', art: 'car', t: 'Seiten nach Maß', p: 'Jede Seite im Auto stellst du jetzt selbst zusammen: eine bis vier Anzeigen, eigene Aufteilung. Anzeigen lassen sich seitenweise vor- und zurückschieben, ganze Seiten tauschen den Platz, und dieselbe Anzeige darf auf mehreren Seiten stehen. Live › Android Auto.'},
   {v: '2.1', art: 'car', t: 'Drei neue Stile', p: 'Halbkreis, Säule (wie ein Thermometer) und Blöcke. Damit sind es elf Stile – für jede Anzeige einzeln wählbar.'},
@@ -1227,6 +1256,7 @@ window.onBack = () => {
     else $(id).hidden = true;
     return true;
   }
+  if (view === 'set' && setCat != null) { setCat = null; renderSettings(); return true; }
   if (view !== 'live') { show('live'); return true; }
   return false;
 };
