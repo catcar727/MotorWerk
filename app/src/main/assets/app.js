@@ -271,7 +271,7 @@ $('#sheet').addEventListener('change', e => {
   if (e.target.dataset.carsw) {
     const list = [...document.querySelectorAll('#sheet [data-carsw]:checked')].map(x => ({a: x.dataset.carsw, n: x.dataset.n}));
     N.setCarBtList(JSON.stringify(list)); loadState(); if (view === 'set') renderSettings();
-    if (U && list.length && !perms().bg) toast('Tipp: Standort „Immer zulassen“ für die Route');
+    if (list.length && !perms().bg) toast('Tipp: Standort „Immer zulassen“ für die Route');
     return;
   }
   const id = e.target.dataset.tile; if (!id) return;
@@ -683,7 +683,7 @@ function renderSettings() {
   h += '<div class="sec-t">Berechtigungen</div>';
   h += row('Bluetooth', 'Für die Verbindung zum Adapter', p.bt ? okMark : '<button class="btn" data-act="perm">Erlauben</button>');
   h += row('Standort', 'Für die Route der Fahrten', p.loc ? okMark : '<button class="btn" data-act="perm">Erlauben</button>');
-  if (U) h += row('Standort „Immer zulassen“', 'Für die Route beim Autostart über Auto-Bluetooth – und falls im Auto einmal die Route fehlt', p.bg ? okMark : '<button class="btn" data-act="bg">Erlauben</button>');
+  h += row('Standort „Immer zulassen“', 'Für die Route beim Autostart über Auto-Bluetooth – und falls im Auto einmal die Route fehlt', p.bg ? okMark : '<button class="btn" data-act="bg">Erlauben</button>');
   h += row('Mitteilungen', 'Für Warnungen und neue Fehlercodes', p.notif ? okMark : '<button class="btn" data-act="perm">Erlauben</button>');
   if (U) {
     h += '<div class="sec-t">Updates</div>';
@@ -717,7 +717,7 @@ $('#settings').addEventListener('click', e => {
     case 'dev': return pickDevice();
     case 'carBt': return pickCarBt();
     case 'perm': return N && N.requestPerms();
-    case 'bg': if (!perms().loc) { N.requestPerms(); return toast('Zuerst den normalen Standortzugriff erlauben'); } return N && N.requestBgLocation();
+    case 'bg': if (!perms().loc) { N.requestPerms(); return toast('Zuerst den normalen Standortzugriff erlauben'); } return openBg();
     case 'aa': return openSheet('MotorWerk im Auto', AA_HELP);
     case 'move': return U && openMove();
     case 'updCheck': return checkUpdate(true);
@@ -730,7 +730,7 @@ $('#settings').addEventListener('click', e => {
   }
 });
 const AA_HELP = !U ? '<ol class="how"><li>Android Auto › „Startbildschirm anpassen“ öffnen und MotorWerk anhaken.</li><li>Handy neu mit dem Auto verbinden.</li></ol><p>Fehlt MotorWerk in der Liste, muss die App einmal aus Google Play installiert werden. Android Auto zeigt sie nur dann.</p><p>Im Auto: Ein Tipp auf den Bildschirm oder auf den Pfeil wechselt die Seite, das Warndreieck zeigt die Fehlercodes. Welche Anzeigen erscheinen, legst du unter Live › Anzeigen bearbeiten fest.</p><p class="hint">MotorWerk meldet sich bei Android Auto als Navigations-App an, weil nur diese frei zeichnen dürfen.</p>' : '<p>Android Auto zeigt MotorWerk nur, wenn Android die App als „aus Google Play installiert“ führt. Der Schalter „Unbekannte Quellen“ in den Entwicklereinstellungen von Android Auto reicht für diese Art App nicht.</p><ol class="how"><li>Installiere MotorWerk mit einem Installer, der diese Markierung setzt (z. B. UnknownAuto zusammen mit Shizuku). Deine Daten bleiben dabei erhalten.</li><li>Android Auto › „Startbildschirm anpassen“ öffnen und MotorWerk anhaken.</li><li>Handy neu mit dem Auto verbinden.</li></ol><p><b>Updates:</b> Wähle im Update-Fenster „Nur herunterladen“ und installiere die Datei aus dem Ordner Downloads wieder mit demselben Installer. „Jetzt installieren“ würde die Markierung entfernen.</p><p>Im Auto: Ein Tipp auf den Bildschirm oder auf den Pfeil wechselt die Seite, das Warndreieck zeigt die Fehlercodes. Welche Anzeigen erscheinen, legst du unter Live › Anzeigen bearbeiten fest.</p><p class="hint">MotorWerk meldet sich bei Android Auto als Navigations-App an, weil nur diese frei zeichnen dürfen.</p>';
-const PRIVACY = '<div class="ds"><h4>Kurz gesagt</h4><ul><li>Kein Konto, keine Werbung, kein Tracking.</li><li>Motordaten, Fehlercodes und Fahrten bleiben auf deinem Handy.</li></ul><h4>Was ins Internet geht</h4><ul>' + (U ? '<li>Update-Prüfung: eine Abfrage bei GitHub (' + UPD_REPO + ').</li><li>Umzug zu Google Play: Schickst du Chris deine Google-Adresse, trägt Chris sie in der Play Console als Tester ein. Verschickt wird sie nur, wenn du es selbst antippst.</li>' : '') + '<li>Kartenhintergrund einer Fahrt: Kartenkacheln für den Ausschnitt der Route, je nach gewähltem Stil von CARTO, OpenStreetMap, OpenTopoMap oder Esri.</li><li>Feedback und CSV-Export nur, wenn du sie selbst über das Teilen-Menü verschickst.</li></ul><h4>Berechtigungen</h4><ul><li>Bluetooth: Verbindung zum Adapter.</li><li>Standort: Route der Fahrten.</li><li>Mitteilungen: Warnungen und Fehlercodes.</li>' + (U ? '<li>Über anderen Apps einblenden (optional): Neustart nach Updates.</li>' : '') + '</ul></div>';
+const PRIVACY = '<div class="ds"><h4>Kurz gesagt</h4><ul><li>Kein Konto, keine Werbung, kein Tracking.</li><li>Motordaten, Fehlercodes und Fahrten bleiben auf deinem Handy.</li></ul><h4>Was ins Internet geht</h4><ul>' + (U ? '<li>Update-Prüfung: eine Abfrage bei GitHub (' + UPD_REPO + ').</li><li>Umzug zu Google Play: Schickst du Chris deine Google-Adresse, trägt Chris sie in der Play Console als Tester ein. Verschickt wird sie nur, wenn du es selbst antippst.</li>' : '') + '<li>Kartenhintergrund einer Fahrt: Kartenkacheln für den Ausschnitt der Route, je nach gewähltem Stil von CARTO, OpenStreetMap, OpenTopoMap oder Esri.</li><li>Feedback und CSV-Export nur, wenn du sie selbst über das Teilen-Menü verschickst.</li></ul><h4>Berechtigungen</h4><ul><li>Bluetooth: Verbindung zum Adapter.</li><li>Standort: Route der Fahrten, mit „Immer zulassen“ auch beim Autostart, wenn die App geschlossen ist.</li><li>Mitteilungen: Warnungen und Fehlercodes.</li>' + (U ? '<li>Über anderen Apps einblenden (optional): Neustart nach Updates.</li>' : '') + '</ul></div>';
 
 /* ---------- Einführung & Neuigkeiten (Vollbild beim Öffnen) ---------- */
 const ART = {
@@ -758,7 +758,6 @@ const INTRO = [
 const NEWS = [
   {v: '1.8', nur: 'direkt', art: 'car', t: 'MotorWerk zieht in den Play Store um', p: 'Das ist die letzte Version auf dem bisherigen Weg. Schick Chris deine Google-Adresse, dann bekommst du Updates künftig von selbst – und Android Auto zeigt MotorWerk ohne Umwege an.'},
   {v: '1.8', nur: 'play', art: 'car', t: 'Jetzt aus dem Play Store', p: 'Updates kommen ab jetzt von selbst über Google Play. Android Auto zeigt MotorWerk damit ohne Umweg an: einmal unter „Startbildschirm anpassen“ anhaken, fertig.'},
-  {v: '1.8', nur: 'play', art: 'trip', t: 'Standort nur bei Benutzung', p: 'MotorWerk fragt den Standort nicht mehr dauerhaft ab. Startet die Aufzeichnung über das Auto-Bluetooth von selbst, beginnt die Route, sobald du MotorWerk kurz öffnest.'},
   {v: '1.7', art: 'trip', t: 'Neue Karte für deine Fahrten', p: 'Die Route liegt jetzt auf einer echten Karte zum Verschieben und Zoomen – dunkel, Standard, Gelände oder Satellit, auch im Vollbild. Tipp auf die Route oder fahre über den Verlauf: Karte und Diagramm zeigen dieselbe Stelle mit Tempo, Drehzahl und Uhrzeit.'},
   {v: '1.6', art: 'trip', t: 'Tankstopp trennt die Fahrt nicht mehr', p: 'Geht die Zündung aus, bleibt die Fahrt fünf Minuten offen. Fährst du in dieser Zeit weiter, läuft dieselbe Fahrt weiter – die Pause zählt nicht zur Fahrzeit. Danach endet die Messung still, ohne Fehlermeldung.'},
   {v: '1.5', art: 'plug', t: 'MotorWerk wartet auf die Zündung', p: 'Ist der Adapter erreichbar, das Auto aber noch aus, gibt MotorWerk nicht mehr nach wenigen Sekunden auf. Es bleibt bis zu zehn Minuten verbunden und legt los, sobald die Zündung an ist.'},
@@ -913,6 +912,25 @@ function resumePendingUpdate() {
   if (Date.now() - p.at > 10 * 60000 || !U || !U.canInstall()) return false;
   updInfo = p; openUpd(); setTimeout(() => $('#updGo').click(), 400); return true;
 }
+
+/* ---------- Standort im Hintergrund: Hinweis vor der Android-Abfrage (von Google Play verlangt) ---------- */
+function openBg() {
+  openSheet('Standort im Hintergrund', '<p>MotorWerk erfasst deinen <b>Standort</b>, um die <b>Route deiner Fahrten aufzuzeichnen, auch wenn die App geschlossen ist oder nicht benutzt wird</b>.</p>'
+    + '<p>So startet die Aufzeichnung von selbst, sobald sich dein Handy mit dem Auto verbindet. Sie endet nach der Fahrt. Solange sie läuft, steht ein Hinweis in der Statusleiste.</p>'
+    + '<p>Gespeichert wird die Route nur auf deinem Handy. Wähle auf der nächsten Seite „Immer zulassen“.</p>'
+    + '<button class="btn solid wide" data-bg="ja">Weiter</button><button class="btn wide" data-bg="nein">Nein danke</button>');
+}
+/* Einmal von selbst, sobald der normale Standortzugriff erlaubt ist. Danach unter Einstellungen › Berechtigungen. */
+function maybeBg() {
+  if (U || !N || LS.get('bgAsked', false) || !cfg.autoTrip || $('#splash') || ['#news', '#upd', '#sheet', '#fb', '#tripView'].some(i => !$(i).hidden)) return;
+  const p = perms(); if (!p.loc || p.bg) return;
+  LS.set('bgAsked', true); openBg();
+}
+$('#sheet').addEventListener('click', e => {
+  const b = e.target.closest('[data-bg]'); if (!b) return;
+  closeSheet(); if (b.dataset.bg === 'ja') N.requestBgLocation();
+});
+setInterval(() => { if (!document.hidden) maybeBg(); }, 1500);
 
 /* ---------- Umzug zu Google Play (nur Direkt-Fassung) ---------- */
 const MOVE_TEXT = 'Hallo Chris,\n\nbitte schalte mich für MotorWerk im Play Store frei.\n\nMeine Google-E-Mail-Adresse (die aus dem Play Store): ';

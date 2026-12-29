@@ -17,7 +17,9 @@ Christian Hitzler (privat entwickelte App). Kontakt über das [GitHub-Repo der A
 Fahrten kannst du einzeln löschen. Alles wird gelöscht, wenn du die App-Daten löschst oder die App deinstallierst.
 
 ## Standort
-Der Standort dient nur der Route deiner Fahrten. Er wird während einer Verbindung zum Fahrzeug aufgezeichnet, solange der Hinweis von MotorWerk in der Statusleiste steht, auch bei ausgeschaltetem Bildschirm. Den Zugriff „Immer zulassen“ nutzt die App nicht.
+MotorWerk erfasst deinen Standort, um die Route deiner Fahrten aufzuzeichnen. Das geschieht nur während einer Verbindung zum Fahrzeug, solange der Hinweis von MotorWerk in der Statusleiste steht.
+
+Mit „Immer zulassen“ zeichnet die App die Route auch auf, **wenn sie geschlossen ist oder nicht benutzt wird**: Verbindet sich dein Handy mit einem von dir gewählten Bluetooth-Gerät im Auto, startet die Aufzeichnung von selbst. Das ist freiwillig, die App fragt vorher und funktioniert auch ohne. Gespeichert wird die Route nur auf deinem Gerät. Siehst du sie dir auf der Karte an, lädt die App passende Kartenbilder, siehe unten.
 
 ## Was ins Internet geht
 Öffnest du eine Fahrt, lädt die App den Kartenhintergrund. Der jeweilige Anbieter sieht dabei deine IP-Adresse und den angezeigten Kartenausschnitt: CARTO, OpenStreetMap, OpenTopoMap oder Esri, je nach gewähltem Kartenstil. Sonst sendet die App nichts.

@@ -14,6 +14,6 @@ const path = require('path');
   await p.click('#newsClose'); await p.waitForTimeout(1800); r.nachNeuigkeiten = await vis();
   await p.screenshot({path: path.join(__dirname, 'out', 'direkt_umzug.png')});
   await p.click('#sheet .sw'); await p.waitForTimeout(200); r.geschickt = await p.evaluate(() => U.moveSent());
-  await p.reload(); await p.waitForTimeout(4500); r.neustart = await vis();
+  await p.reload(); await p.waitForTimeout(4500); r.neustart = [...await vis(), await p.evaluate(() => [document.querySelector('#newsKicker').textContent, localStorage.getItem('mw_newsSeen')])];
   console.log(JSON.stringify({r, errs})); await b.close();
 })();

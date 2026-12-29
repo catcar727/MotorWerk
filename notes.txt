@@ -1,5 +1,6 @@
 MotorWerk 1.8
-- Eigene Fassung für Google Play: ohne eigenen Updater, ohne Standort im Hintergrund
+- Eigene Fassung für Google Play: ohne eigenen Updater
+- Hinweis vor der Abfrage „Standort immer zulassen“
 - Direkt-Fassung: Umzugshinweis mit Erinnerung alle zwei Tage, bis die Google-Adresse geschickt ist
 - Dienst meldet den Standort neu an, sobald die App sichtbar wird
 
