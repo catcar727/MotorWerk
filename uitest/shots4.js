@@ -1,0 +1,33 @@
+const { chromium } = require('/opt/node22/lib/node_modules/playwright');
+const path = require('path');
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2, hasTouch: true});
+  await ctx.addInitScript({path: path.join(__dirname, 'mock.js')});
+  // Kacheln sind hier nicht erreichbar: neutrale Ersatzkachel, damit das Layout sichtbar wird
+  const tile = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFklEQVQI12NgYGD4//8/AwMDEwMUDAoAAGLuAv8w9XQ3AAAAAElFTkSuQmCC', 'base64');
+  await ctx.route('https://**', r => /\.(png)|MapServer/.test(r.request().url()) ? r.fulfill({status: 200, contentType: 'image/png', body: tile}) : r.abort());
+  const p = await ctx.newPage(); const errs = [];
+  p.on('pageerror', e => errs.push(String(e)));
+  const out = n => path.join(__dirname, 'out', n + '.png');
+  await p.goto('file://' + path.resolve(__dirname, '../app/src/main/assets/index.html'));
+  await p.waitForTimeout(2100); await p.click('#newsClose'); await p.waitForTimeout(300);
+  await p.click('#nav [data-v="trips"]'); await p.waitForTimeout(300);
+  await p.click('#tripList .trip'); await p.waitForTimeout(1200); await p.screenshot({path: out('40_map')});
+  const box = await p.locator('#map').boundingBox();
+  await p.mouse.click(box.x + box.width * .5, box.y + box.height * .5); await p.waitForTimeout(500);
+  const info1 = await p.textContent('#tvInfo');
+  await p.evaluate(() => document.querySelector('#tvBody').scrollTo(0, 420)); await p.waitForTimeout(300);
+  const cb = await p.locator('#chart').boundingBox();
+  await p.mouse.click(cb.x + cb.width * .7, cb.y + cb.height * .5); await p.waitForTimeout(500);
+  const info2 = await p.textContent('#tvInfo');
+  await p.screenshot({path: out('41_chartmark')});
+  await p.evaluate(() => document.querySelector('#tvBody').scrollTo(0, 0)); await p.waitForTimeout(300);
+  await p.click('[data-map="osm"]'); await p.waitForTimeout(400); await p.screenshot({path: out('42_light')});
+  await p.click('#mapFull'); await p.waitForTimeout(700); await p.screenshot({path: out('43_full')});
+  const back = await p.evaluate(() => [onBack(), document.querySelector('#mapWrap').classList.contains('full'), document.querySelector('#tripView').hidden]);
+  await p.waitForTimeout(300);
+  const back2 = await p.evaluate(() => [onBack(), document.querySelector('#tripView').hidden, map === null]);
+  console.log(JSON.stringify({info1, info2, back, back2, errs}));
+  await b.close();
+})();

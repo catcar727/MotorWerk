@@ -261,10 +261,10 @@ $('#sheet').addEventListener('click', e => {
   if (d.act === 'splitJump') { const r = $('#splitRange'); if (r) { r.value = d.t; splitInfo(); } }
   if (d.act === 'splitYes') {
     const at = +$('#splitRange').value, id = tv.id;
-    if (N.tripSplit(String(id), at)) { closeSheet(); $('#tripView').hidden = true; renderTrips(); toast('Fahrt aufgeteilt'); }
+    if (N.tripSplit(String(id), at)) { closeSheet(); closeTrip(); renderTrips(); toast('Fahrt aufgeteilt'); }
     else toast('Aufteilen an dieser Stelle nicht möglich');
   }
-  if (d.act === 'delTrip') { N.tripDelete(d.id); closeSheet(); $('#tripView').hidden = true; renderTrips(); toast('Fahrt gelöscht'); }
+  if (d.act === 'delTrip') { N.tripDelete(d.id); closeSheet(); closeTrip(); renderTrips(); toast('Fahrt gelöscht'); }
 });
 $('#sheet').addEventListener('change', e => {
   if (e.target.dataset.carsw) {
@@ -330,7 +330,7 @@ function openTrip(id) {
   tv = J(() => N.trip(String(id)), null); if (!tv || !tv.id) return toast('Fahrt nicht lesbar');
   $('#tvKicker').textContent = 'Fahrt' + (tv.parts > 1 ? ' · ' + tv.parts + ' Abschnitte' : '') + (tv.demo ? ' · Demo' : '');
   let h = `<div class="tv-t">${de(tv.dist, 1)} km</div><div class="tv-s">${tDate(tv.id)} – ${new Date(tv.end).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'})}</div>`;
-  h += tv.gps ? '<canvas id="route"></canvas><div class="osm">Karte © OpenStreetMap-Mitwirkende · Farbe = Tempo</div>' : '<div class="hint">Für diese Fahrt gibt es keine Route (kein Standort).</div>';
+  h += tv.gps ? mapHtml() : '<div class="hint">Für diese Fahrt gibt es keine Route (kein Standort).</div>';
   h += `<div class="kv"><div>${dur(tv.dur)}<small>Dauer</small></div><div>${de(tv.vavg)}<small>⌀ km/h in Fahrt</small></div><div>${de(tv.vmax)}<small>max. km/h</small></div>` +
     `<div>${tv.kv != null ? de(tv.kv, 1) : '–'}<small>l/100 km</small></div><div>${de(tv.fuel, 2)}<small>Liter</small></div><div>${de(tv.rpmMax)}<small>max. U/min</small></div>` +
     `<div>${tv.brakes}<small>starkes Bremsen</small></div><div>${tv.accels}<small>starkes Beschleunigen</small></div><div>${dur(tv.idle || 0)}<small>Standzeit</small></div></div>`;
@@ -338,10 +338,15 @@ function openTrip(id) {
   h += `<div class="live-foot"><button class="btn solid" id="tvShare">Teilen</button><button class="btn" id="tvSplit">Aufteilen</button><button class="btn danger" id="tvDelete">Löschen</button></div>`;
   h += '<p class="hint">Verbrauch und Liter sind aus den Motordaten berechnet und können vom Bordcomputer abweichen.</p>';
   $('#tvBody').innerHTML = h; $('#tripView').hidden = false; $('#tvBody').scrollTop = 0;
-  requestAnimationFrame(() => { drawRoute(); drawChart(); });
+  requestAnimationFrame(() => { buildMap(); drawChart(); });
 }
-$('#tvClose').addEventListener('click', () => $('#tripView').hidden = true);
+function closeTrip() { killMap(); $('#tripView').hidden = true; }
+$('#tvClose').addEventListener('click', closeTrip);
 $('#tvBody').addEventListener('click', e => {
+  if (e.target.closest('#mapFull')) return mapFull();
+  const ms = e.target.closest('[data-map]');
+  if (ms) { ui.mapStyle = ms.dataset.map; saveUi(); setMapLayer(ui.mapStyle); $$('#mapStyles .chip').forEach(x => x.classList.toggle('on', x === ms)); return; }
+  if (e.target.id === 'chart') return chartTouch(e);
   const c = e.target.closest('[data-ser]');
   if (c) { tvSeries = c.dataset.ser; $$('#tvChips .chip').forEach(x => x.classList.toggle('on', x === c)); drawChart(); }
   if (e.target.id === 'tvShare') openSheet('Fahrt teilen', '<p>Wie möchtest du die Fahrt weitergeben?</p>' +
@@ -435,48 +440,95 @@ function splitInfo() {
   drawChart(at);
 }
 document.addEventListener('input', e => { if (e.target.id === 'splitRange') splitInfo(); });
+$('#tvBody').addEventListener('touchstart', e => { if (e.target.id === 'chart') chartTouch(e); }, {passive: true});
+$('#tvBody').addEventListener('touchmove', e => { if (e.target.id === 'chart') chartTouch(e); }, {passive: true});
 function prep(cv) { const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1; cv.width = r.width * d; cv.height = r.height * d; const x = cv.getContext('2d'); x.scale(d, d); return [x, r.width, r.height]; }
 const speedCol = v => v == null ? '#7d7d7d' : v < 30 ? '#7cc08a' : v < 70 ? '#e8d04b' : v < 110 ? '#e8b04b' : '#e5674f';
-function drawRoute() {
-  const cv = $('#route'); if (!cv || !tv) return;
-  const [x, W, H] = prep(cv);
-  const pts = []; tv.lat.forEach((la, i) => { if (la != null && tv.lon[i] != null) pts.push([la, tv.lon[i], tv.v[i]]); });
-  if (pts.length < 2) return;
-  const mx = lo => (lo + 180) / 360, my = la => { const s = Math.sin(la * Math.PI / 180); return .5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); };
-  let x0 = 1, x1 = 0, y0 = 1, y1 = 0;
-  pts.forEach(p => { const a = mx(p[1]), b = my(p[0]); x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); });
-  const pad = 26;
-  let z = 17;
-  while (z > 3 && ((x1 - x0) * 256 * Math.pow(2, z) > W - 2 * pad || (y1 - y0) * 256 * Math.pow(2, z) > H - 2 * pad)) z--;
-  const sc = 256 * Math.pow(2, z), cx = (x0 + x1) / 2 * sc, cy = (y0 + y1) / 2 * sc;
-  const X = lo => mx(lo) * sc - cx + W / 2, Y = la => my(la) * sc - cy + H / 2;
-  const line = () => {
-    x.lineCap = 'round'; x.lineJoin = 'round';
-    x.lineWidth = 6; x.strokeStyle = 'rgba(0,0,0,.75)'; x.beginPath(); pts.forEach((p, i) => i ? x.lineTo(X(p[1]), Y(p[0])) : x.moveTo(X(p[1]), Y(p[0]))); x.stroke();
-    x.lineWidth = 3.2;
-    for (let i = 1; i < pts.length; i++) { x.strokeStyle = speedCol(pts[i][2]); x.beginPath(); x.moveTo(X(pts[i - 1][1]), Y(pts[i - 1][0])); x.lineTo(X(pts[i][1]), Y(pts[i][0])); x.stroke(); }
-    const dot = (p, f) => { x.fillStyle = '#000'; x.beginPath(); x.arc(X(p[1]), Y(p[0]), 6, 0, 7); x.fill(); x.fillStyle = f; x.beginPath(); x.arc(X(p[1]), Y(p[0]), 4, 0, 7); x.fill(); };
-    dot(pts[0], '#fff'); dot(pts[pts.length - 1], '#e8b04b');
-  };
-  line();
-  // Kartenkacheln dahinter (abgedunkelt), danach Route erneut darüber
-  const tx0 = Math.floor((cx - W / 2) / 256), tx1 = Math.floor((cx + W / 2) / 256), ty0 = Math.floor((cy - H / 2) / 256), ty1 = Math.floor((cy + H / 2) / 256);
-  const n = Math.pow(2, z); let pending = 0;
-  const token = tv.id;
-  for (let tx = tx0; tx <= tx1; tx++) for (let ty = ty0; ty <= ty1; ty++) {
-    if (ty < 0 || ty >= n) continue;
-    const img = new Image(); pending++;
-    img.onload = () => {
-      if (!tv || tv.id !== token || !document.body.contains(cv)) return;
-      x.save(); x.filter = 'grayscale(1) invert(1) brightness(.55) contrast(1.1)';
-      x.drawImage(img, tx * 256 - cx + W / 2, ty * 256 - cy + H / 2, 256, 256); x.restore();
-      if (--pending === 0) line(); else line();
-    };
-    img.onerror = () => { pending--; };
-    img.src = `https://tile.openstreetmap.org/${z}/${((tx % n) + n) % n}/${ty}.png`;
+/* ---------- Karte der Fahrt (Leaflet) ---------- */
+const MAPS = {
+  dark: ['Dunkel', 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {subdomains: 'abcd', maxZoom: 20, attribution: '© OpenStreetMap · © CARTO'}],
+  osm: ['Standard', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '© OpenStreetMap'}],
+  topo: ['Gelände', 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {subdomains: 'abc', maxZoom: 17, attribution: '© OpenStreetMap, SRTM · © OpenTopoMap'}],
+  sat: ['Satellit', 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom: 19, attribution: '© Esri, Maxar, Earthstar Geographics'}]
+};
+let map = null, mapLayer = null, mapPts = [], mapCursor = null, tvMark = null;
+function mapHtml() {
+  return '<div id="mapWrap"><div id="map"></div><button class="ring-btn small" id="mapFull" aria-label="Karte groß"><svg viewBox="0 0 24 24"><path d="M5 10V5h5M19 10V5h-5M5 14v5h5M19 14v5h-5"/></svg></button></div>' +
+    '<div class="map-info" id="tvInfo">Tipp auf die Route oder fahre mit dem Finger über den Verlauf.</div>' +
+    '<div class="chips" id="mapStyles">' + Object.keys(MAPS).map(k => `<button class="chip ${(ui.mapStyle || 'dark') === k ? 'on' : ''}" data-map="${k}">${MAPS[k][0]}</button>`).join('') + '</div>' +
+    '<div class="legend" style="margin-top:12px"><span><i style="background:#7cc08a"></i>bis 30</span><span><i style="background:#e8d04b"></i>bis 70</span><span><i style="background:#e8b04b"></i>bis 110</span><span><i style="background:#e5674f"></i>darüber · km/h</span></div>';
+}
+function setMapLayer(k) {
+  if (!map) return;
+  if (!MAPS[k]) k = 'dark';
+  if (mapLayer) map.removeLayer(mapLayer);
+  mapLayer = L.tileLayer(MAPS[k][1], Object.assign({detectRetina: false}, MAPS[k][2])).addTo(map);
+  mapLayer.bringToBack();
+  $('#map').classList.toggle('light', k !== 'dark' && k !== 'sat');
+}
+function killMap() { if (map) { try { map.remove(); } catch (e) {} } map = null; mapLayer = null; mapCursor = null; mapPts = []; tvMark = null; }
+function buildMap() {
+  killMap();
+  const el = $('#map'); if (!el || !tv || !window.L) return;
+  (tv.lat || []).forEach((la, i) => { if (la != null && tv.lon[i] != null) mapPts.push({ll: [la, tv.lon[i]], i}); });
+  if (mapPts.length < 2) return;
+  const acc = (getComputedStyle(document.documentElement).getPropertyValue('--acc') || '#e8b04b').trim();
+  map = L.map(el, {zoomControl: false, preferCanvas: true, zoomSnap: .25});
+  map.attributionControl.setPrefix(false);
+  L.control.zoom({position: 'bottomright'}).addTo(map);
+  setMapLayer(ui.mapStyle || 'dark');
+  const all = mapPts.map(p => p.ll);
+  L.polyline(all, {color: '#000', weight: 9, opacity: .5, interactive: false}).addTo(map);
+  // Abschnitte gleicher Tempofarbe zu je einer Linie bündeln
+  let cur = null, col = null;
+  const flush = () => { if (cur && cur.length > 1) L.polyline(cur, {color: col, weight: 4.5, lineCap: 'round', lineJoin: 'round', interactive: false}).addTo(map); };
+  for (let k = 1; k < mapPts.length; k++) {
+    const c = speedCol(tv.v[mapPts[k].i]);
+    if (c !== col) { flush(); cur = [mapPts[k - 1].ll]; col = c; }
+    cur.push(mapPts[k].ll);
   }
+  flush();
+  const dot = (ll, fill, r) => L.circleMarker(ll, {radius: r, color: '#000', weight: 2.5, fillColor: fill, fillOpacity: 1, interactive: false}).addTo(map);
+  dot(all[0], '#fff', 6); dot(all[all.length - 1], acc, 7);
+  mapCursor = L.circleMarker(all[0], {radius: 8, color: '#fff', weight: 3, fillColor: '#000', fillOpacity: 1, opacity: 0, interactive: false}).addTo(map);
+  mapCursor.setStyle({fillOpacity: 0});
+  map.fitBounds(L.latLngBounds(all), {padding: [28, 28]});
+  map.on('click', e => {
+    let best = -1, bd = 1e9;
+    mapPts.forEach(p => { const q = map.latLngToContainerPoint(p.ll), d = Math.hypot(q.x - e.containerPoint.x, q.y - e.containerPoint.y); if (d < bd) { bd = d; best = p.i; } });
+    if (best >= 0 && bd < 60) showAt(best);
+  });
+}
+/* Eine Stelle der Fahrt hervorheben: Punkt auf der Karte, Strich im Verlauf, Werte als Text */
+function showAt(i) {
+  if (!tv || i < 0 || i >= tv.t.length) return;
+  tvMark = tv.t[i];
+  const f = (v, d, u) => v == null ? null : de(v, d) + ' ' + u;
+  const parts = [tv.parts > 1 ? 'nach ' + dur(tv.t[i]) + ' Fahrzeit' : new Date(+tv.id + tv.t[i] * 1000).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'}) + ' Uhr',
+    f(tv.v[i], 0, 'km/h'), f(tv.rpm[i], 0, 'U/min'), f(tv.load[i], 0, '% Last'), f(tv.cool[i], 0, '°C'), f(tv.lph[i], 1, 'l/h')].filter(Boolean);
+  const info = $('#tvInfo'); if (info) info.innerHTML = '<b>' + parts[0] + '</b> · ' + parts.slice(1).join(' · ');
+  if (map && mapCursor) {
+    let p = null, bd = 1e9; mapPts.forEach(q => { const d = Math.abs(q.i - i); if (d < bd) { bd = d; p = q; } });
+    if (p) { mapCursor.setLatLng(p.ll); mapCursor.setStyle({opacity: 1, fillOpacity: 1}); mapCursor.bringToFront(); if (!map.getBounds().pad(-.08).contains(p.ll)) map.panTo(p.ll, {animate: true}); }
+  }
+  drawChart();
+}
+function chartTouch(e) {
+  const cv = $('#chart'); if (!cv || !tv || !tv.t.length) return;
+  const pt = e.touches ? e.touches[0] : e, r = cv.getBoundingClientRect();
+  const t = Math.max(0, Math.min(1, (pt.clientX - r.left) / r.width)) * tv.t[tv.t.length - 1];
+  let best = 0, bd = 1e12; tv.t.forEach((x, k) => { const d = Math.abs(x - t); if (d < bd) { bd = d; best = k; } });
+  showAt(best);
+}
+function mapFull(on) {
+  const w = $('#mapWrap'); if (!w) return false;
+  if (on === undefined) on = !w.classList.contains('full');
+  w.classList.toggle('full', on);
+  if (map) setTimeout(() => { map.invalidateSize(); if (mapPts.length > 1 && tvMark == null) map.fitBounds(L.latLngBounds(mapPts.map(p => p.ll)), {padding: [28, 28]}); }, 60);
+  return true;
 }
 function drawChart(mark) {
+  if (mark === undefined) mark = tvMark;
   const cv = $('#chart'); if (!cv || !tv) return;
   const [x, W, H] = prep(cv);
   const s = SERIES.find(q => q[0] === tvSeries), ys = tv[s[0]] || [], ts = tv.t || [];
@@ -673,7 +725,7 @@ $('#settings').addEventListener('click', e => {
   }
 });
 const AA_HELP = '<p>Android Auto zeigt MotorWerk nur, wenn Android die App als „aus Google Play installiert“ führt. Der Schalter „Unbekannte Quellen“ in den Entwicklereinstellungen von Android Auto reicht für diese Art App nicht.</p><ol class="how"><li>Installiere MotorWerk mit einem Installer, der diese Markierung setzt (z. B. UnknownAuto zusammen mit Shizuku). Deine Daten bleiben dabei erhalten.</li><li>Android Auto › „Startbildschirm anpassen“ öffnen und MotorWerk anhaken.</li><li>Handy neu mit dem Auto verbinden.</li></ol><p><b>Updates:</b> Wähle im Update-Fenster „Nur herunterladen“ und installiere die Datei aus dem Ordner Downloads wieder mit demselben Installer. „Jetzt installieren“ würde die Markierung entfernen.</p><p>Im Auto: Ein Tipp auf den Bildschirm oder auf den Pfeil wechselt die Seite, das Warndreieck zeigt die Fehlercodes. Welche Anzeigen erscheinen, legst du unter Live › Anzeigen bearbeiten fest.</p><p class="hint">MotorWerk meldet sich bei Android Auto als Navigations-App an, weil nur diese frei zeichnen dürfen.</p>';
-const PRIVACY = '<div class="ds"><h4>Kurz gesagt</h4><ul><li>Kein Konto, keine Werbung, kein Tracking.</li><li>Motordaten, Fehlercodes und Fahrten bleiben auf deinem Handy.</li></ul><h4>Was ins Internet geht</h4><ul><li>Update-Prüfung: eine Abfrage bei GitHub (' + UPD_REPO + ').</li><li>Kartenhintergrund einer Fahrt: Kartenkacheln von OpenStreetMap für den Ausschnitt der Route.</li><li>Feedback und CSV-Export nur, wenn du sie selbst über das Teilen-Menü verschickst.</li></ul><h4>Berechtigungen</h4><ul><li>Bluetooth: Verbindung zum Adapter.</li><li>Standort: Route der Fahrten.</li><li>Mitteilungen: Warnungen und Fehlercodes.</li><li>Über anderen Apps einblenden (optional): Neustart nach Updates.</li></ul></div>';
+const PRIVACY = '<div class="ds"><h4>Kurz gesagt</h4><ul><li>Kein Konto, keine Werbung, kein Tracking.</li><li>Motordaten, Fehlercodes und Fahrten bleiben auf deinem Handy.</li></ul><h4>Was ins Internet geht</h4><ul><li>Update-Prüfung: eine Abfrage bei GitHub (' + UPD_REPO + ').</li><li>Kartenhintergrund einer Fahrt: Kartenkacheln für den Ausschnitt der Route, je nach gewähltem Stil von CARTO, OpenStreetMap, OpenTopoMap oder Esri.</li><li>Feedback und CSV-Export nur, wenn du sie selbst über das Teilen-Menü verschickst.</li></ul><h4>Berechtigungen</h4><ul><li>Bluetooth: Verbindung zum Adapter.</li><li>Standort: Route der Fahrten.</li><li>Mitteilungen: Warnungen und Fehlercodes.</li><li>Über anderen Apps einblenden (optional): Neustart nach Updates.</li></ul></div>';
 
 /* ---------- Einführung & Neuigkeiten (Vollbild beim Öffnen) ---------- */
 const ART = {
@@ -699,6 +751,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. Neue Versionen findet MotorWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.7', art: 'trip', t: 'Neue Karte für deine Fahrten', p: 'Die Route liegt jetzt auf einer echten Karte zum Verschieben und Zoomen – dunkel, Standard, Gelände oder Satellit, auch im Vollbild. Tipp auf die Route oder fahre über den Verlauf: Karte und Diagramm zeigen dieselbe Stelle mit Tempo, Drehzahl und Uhrzeit.'},
   {v: '1.6', art: 'trip', t: 'Tankstopp trennt die Fahrt nicht mehr', p: 'Geht die Zündung aus, bleibt die Fahrt fünf Minuten offen. Fährst du in dieser Zeit weiter, läuft dieselbe Fahrt weiter – die Pause zählt nicht zur Fahrzeit. Danach endet die Messung still, ohne Fehlermeldung.'},
   {v: '1.5', art: 'plug', t: 'MotorWerk wartet auf die Zündung', p: 'Ist der Adapter erreichbar, das Auto aber noch aus, gibt MotorWerk nicht mehr nach wenigen Sekunden auf. Es bleibt bis zu zehn Minuten verbunden und legt los, sobald die Zündung an ist.'},
   {v: '1.4', art: 'gauges', t: 'Werte bleiben stehen und kommen schneller', p: 'Anzeigen, die reihum abgefragt werden, verschwinden nicht mehr zwischendurch. Die Abfrage der schnellen Werte ist deutlich flotter. Neu als Anzeige: aktueller Gang, Kraftstoffrate, Abgasmassenstrom und Motorreibmoment.'},
@@ -883,7 +936,12 @@ setInterval(tickLive, 250);
 
 /* ---------- Zurück-Taste ---------- */
 window.onBack = () => {
-  for (const id of ['#upd', '#fb', '#sheet', '#news', '#tripView']) if (!$(id).hidden) { if (id === '#upd') closeUpd(); else if (id === '#news') closeNews(); else $(id).hidden = true; return true; }
+  for (const id of ['#upd', '#fb', '#sheet', '#news', '#tripView']) if (!$(id).hidden) {
+    if (id === '#upd') closeUpd(); else if (id === '#news') closeNews();
+    else if (id === '#tripView') { const w = $('#mapWrap'); if (w && w.classList.contains('full')) mapFull(false); else closeTrip(); }
+    else $(id).hidden = true;
+    return true;
+  }
   if (view !== 'live') { show('live'); return true; }
   return false;
 };

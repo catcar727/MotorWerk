@@ -1,3 +1,7 @@
+MotorWerk 1.7
+- Fahrt-Karte mit Leaflet 1.9.4 (BSD-2-Clause): CARTO dark, OSM, OpenTopoMap, Esri World Imagery; Vollbild
+- Route und Verlauf verknüpft (Tipp zeigt Stelle und Werte)
+
 MotorWerk 1.6
 - Wartezeit nach Zündung aus: 5 min; Fahrt bleibt solange offen und wird fortgesetzt
 - Fahrzeit zählt nur aktive Zeit

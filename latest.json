@@ -1,11 +1,11 @@
 {
  "app": "MotorWerk",
  "package": "de.hitzler.motorwerk",
- "version": "1.6",
- "versionCode": 1006,
- "url": "https://raw.githubusercontent.com/catcar727/MotorWerk/main/apk/motorwerk-1.6-release.apk",
- "size": 2289961,
- "sha256": "8f2c4c6a8aebd83909e9be2c6feed073adeb0628ca49f38a6e16a12cc945f365",
+ "version": "1.7",
+ "versionCode": 1007,
+ "url": "https://raw.githubusercontent.com/catcar727/MotorWerk/main/apk/motorwerk-1.7-release.apk",
+ "size": 2338312,
+ "sha256": "cecdefa03f84cc8c0bd3a18dc699ef93a66b0217897d4bf5d0a2a72482df6439",
  "date": "2026-12-29",
- "notes": "Nach „Zündung aus“ bleibt die Fahrt 5 Minuten offen und läuft bei Weiterfahrt als dieselbe Fahrt weiter (Pause zählt nicht). Danach endet die Messung still statt mit Fehlermeldung."
+ "notes": "Neue Karte für Fahrten: verschieben und zoomen, vier Kartenstile (Dunkel, Standard, Gelände, Satellit), Vollbild. Tipp auf Route oder Verlauf zeigt dieselbe Stelle mit Tempo, Drehzahl und Uhrzeit."
 }
