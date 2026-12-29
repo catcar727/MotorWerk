@@ -1,3 +1,8 @@
+MotorWerk 1.6
+- Wartezeit nach Zündung aus: 5 min; Fahrt bleibt solange offen und wird fortgesetzt
+- Fahrzeit zählt nur aktive Zeit
+- Ende nach einer Fahrt ohne Fehlermeldung ("Zündung aus – Messung beendet")
+
 MotorWerk 1.5
 - Adapter erreichbar, Fahrzeug still: verbunden bleiben und alle 4 s neu suchen (max. 10 min, nach einer Fahrt 3 min)
 - Diagnoseprotokoll: vorherige Sitzung nur, wenn sie Messwerte enthielt

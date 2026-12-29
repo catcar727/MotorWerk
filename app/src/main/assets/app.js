@@ -63,7 +63,7 @@ function renderHero() {
   } else {
     o.classList.add('sleepy');
     $('#sayT').textContent = 'Nicht verbunden';
-    $('#sayS').textContent = st.dev || st.demo ? 'Tipp oben rechts zum Verbinden.' : 'Wähle zuerst deinen Adapter.';
+    $('#sayS').textContent = st.msg ? st.msg : (st.dev || st.demo ? 'Tipp oben rechts zum Verbinden.' : 'Wähle zuerst deinen Adapter.');
     $('#mouth').setAttribute('d', 'M55 75h10');
   }
   $('#conBtn').classList.toggle('off', st.s === 0 || st.s === 3);
@@ -624,7 +624,7 @@ function renderSettings() {
   h += '<div class="sec-t">Farbe</div>';
   h += '<div class="set"><div class="colors">' + COLORS.map(c => `<button style="background:${c}" class="${cfg.accent === c ? 'on' : ''}" data-col="${c}" aria-label="Farbe"></button>`).join('') + '</div></div>';
   h += '<div class="sec-t">Fahrten &amp; Warnungen</div>';
-  h += row('Fahrten automatisch aufzeichnen', 'Startet mit dem Motor, endet beim Trennen oder nach 5 Minuten Stillstand', sw('autoTrip', cfg.autoTrip));
+  h += row('Fahrten automatisch aufzeichnen', 'Startet mit dem Motor, endet 5 Minuten nach „Zündung aus“ oder nach 5 Minuten Stillstand', sw('autoTrip', cfg.autoTrip));
   h += row('Warnungen', 'Meldet zu heißes Kühlmittel oder Öl und auffällige Bordspannung – am Handy und im Auto', sw('alerts', cfg.alerts));
   h += row('Fehlercodes beim Verbinden prüfen', 'Meldet sich, wenn ein neuer Code auftaucht', sw('autoDtc', cfg.autoDtc));
   h += '<div class="sec-t">Berechtigungen</div>';
@@ -699,6 +699,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. Neue Versionen findet MotorWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.6', art: 'trip', t: 'Tankstopp trennt die Fahrt nicht mehr', p: 'Geht die Zündung aus, bleibt die Fahrt fünf Minuten offen. Fährst du in dieser Zeit weiter, läuft dieselbe Fahrt weiter – die Pause zählt nicht zur Fahrzeit. Danach endet die Messung still, ohne Fehlermeldung.'},
   {v: '1.5', art: 'plug', t: 'MotorWerk wartet auf die Zündung', p: 'Ist der Adapter erreichbar, das Auto aber noch aus, gibt MotorWerk nicht mehr nach wenigen Sekunden auf. Es bleibt bis zu zehn Minuten verbunden und legt los, sobald die Zündung an ist.'},
   {v: '1.4', art: 'gauges', t: 'Werte bleiben stehen und kommen schneller', p: 'Anzeigen, die reihum abgefragt werden, verschwinden nicht mehr zwischendurch. Die Abfrage der schnellen Werte ist deutlich flotter. Neu als Anzeige: aktueller Gang, Kraftstoffrate, Abgasmassenstrom und Motorreibmoment.'},
   {v: '1.3', art: 'codes', t: 'Protokoll merkt sich die letzte Sitzung', p: 'Das Diagnoseprotokoll enthält jetzt auch die letzte Sitzung mit Datenverkehr – selbst wenn die Verbindung danach abgebrochen ist. Bei Verbindungsproblemen stehen die genauen Bluetooth-Fehler drin, und MotorWerk probiert einen dritten Verbindungsweg.'},

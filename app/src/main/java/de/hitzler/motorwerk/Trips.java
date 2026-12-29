@@ -25,6 +25,11 @@ public final class Trips {
         public int dur, moving, idle, brakes, accels, points, gpsPoints;
         private double lastV = Double.NaN;
         private long lastEvent = 0, lastT = 0, lastSave = 0, stillSince = 0;
+        private double durAcc = 0;
+        public int pauses = 0;
+
+        /** Nach einer Unterbrechung (Zündung kurz aus) dieselbe Fahrt fortsetzen. */
+        void resume() { lastT = System.currentTimeMillis(); lastV = Double.NaN; stillSince = 0; pauses++; }
         private double lastLat = Double.NaN, lastLon = Double.NaN;
         private BufferedWriter w;
         private final File dir;
@@ -47,7 +52,8 @@ public final class Trips {
             long now = System.currentTimeMillis();
             double dt = Math.min(5, (now - lastT) / 1000.0);
             lastT = now;
-            dur = (int) ((now - id) / 1000);
+            durAcc += dt;
+            dur = (int) Math.round(durAcc);   // nur aktive Zeit, Pausen zählen nicht
             if (!Double.isNaN(v)) {
                 dist += v * dt / 3600.0;
                 if (v > vmax) vmax = v;

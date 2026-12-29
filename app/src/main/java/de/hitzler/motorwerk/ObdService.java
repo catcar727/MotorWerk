@@ -46,6 +46,8 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 public class ObdService extends Service {
     public static final String ACT_STOP = "de.hitzler.motorwerk.STOP";
     private static final int NID = 7;
+    /** So lange bleibt eine Fahrt offen, wenn das Auto nicht mehr antwortet (Tankstopp). */
+    private static final long PAUSE_MS = 5 * 60000;
     private static volatile ObdService inst;
     private static final ConcurrentLinkedQueue<String> cmds = new ConcurrentLinkedQueue<>();
 
@@ -221,17 +223,19 @@ public class ObdService extends Service {
                 Hub.adapter = elm.adapter;
                 // Adapter steht, aber das Auto schweigt: verbunden bleiben und auf die Zündung warten
                 long waitStart = System.currentTimeMillis();
-                long maxWait = everConnected ? 3 * 60000 : 10 * 60000;
+                long maxWait = everConnected ? PAUSE_MS : 10 * 60000;
                 boolean told = false;
                 while (!elm.findVehicle()) {
                     if (stop) throw new IOException("abgebrochen");
                     if (System.currentTimeMillis() - waitStart > maxWait) throw new Elm.NoData("Keine Antwort vom Fahrzeug. Zündung an?");
                     if (!told) { told = true; Diag.note("Adapter antwortet, Fahrzeug nicht – warte auf die Zündung (höchstens " + maxWait / 60000 + " min)"); }
-                    Hub.msg = "Adapter verbunden – warte auf die Zündung";
+                    Hub.msg = Hub.trip != null ? "Pause – die Fahrt geht weiter, sobald die Zündung an ist" : "Adapter verbunden – warte auf die Zündung";
                     updateNotif("Warte auf die Zündung …");
                     try { Thread.sleep(4000); } catch (InterruptedException e) { throw new IOException("abgebrochen"); }
                 }
                 if (told) Diag.note("Fahrzeug antwortet");
+                Trips.Live open = Hub.trip;
+                if (open != null) { open.resume(); Diag.note("Fahrt wird nach der Unterbrechung fortgesetzt"); }
                 Hub.adapter = elm.adapter; Hub.protoName = elm.protoName;
                 Hub.supported = readSupported(elm);
                 Diag.note("Protokoll " + elm.protoName + " (Nr. " + elm.proto + "), Adapter " + elm.adapter);
@@ -247,13 +251,15 @@ public class ObdService extends Service {
                 trip = loop(elm);
             } catch (IOException e) {
                 Diag.note("Abbruch: " + e.getMessage());
-                if (!stop) { Hub.state = Hub.ERROR; Hub.msg = String.valueOf(e.getMessage()); }
+                // Nach einer laufenden Messung ist das meist nur „Zündung aus“: nicht als Fehler melden, sondern weiter warten
+                if (!stop) { Hub.state = everConnected ? Hub.CONNECTING : Hub.ERROR; Hub.msg = String.valueOf(e.getMessage()); }
             } catch (Exception e) {
                 Diag.note("Unerwarteter Fehler: " + e);
                 if (!stop) { Hub.state = Hub.ERROR; Hub.msg = "Unerwarteter Fehler: " + e; }
             } finally {
+                // Laufende Fahrt nicht sofort abschließen: Kommt das Auto innerhalb der Wartezeit zurück, geht sie weiter
                 Trips.Live t = Hub.trip;
-                if (t != null) { t.finish(); Hub.trip = null; }
+                if (t != null && (stop || !everConnected)) { t.finish(); Hub.trip = null; }
                 Transport tr = transport;
                 if (tr != null) tr.close();
                 transport = null;
@@ -264,10 +270,18 @@ public class ObdService extends Service {
             // Verbindung verloren oder nie aufgebaut: begrenzt neu versuchen, dann Dienst beenden
             fails++;
             if (lostAt == 0) lostAt = System.currentTimeMillis();
-            boolean giveUp = everConnected ? System.currentTimeMillis() - lostAt > 180000 : fails >= 3;
+            boolean giveUp = everConnected ? System.currentTimeMillis() - lostAt > PAUSE_MS : fails >= 3;
             if (giveUp) break;
             updateNotif("Neuer Versuch …");
             try { Thread.sleep(everConnected ? 8000 : 3000); } catch (InterruptedException e) { break; }
+        }
+        Trips.Live last = Hub.trip;
+        if (last != null) { last.finish(); Hub.trip = null; }
+        if (!stop && everConnected) {
+            // Normales Ende nach einer Fahrt: keine Fehlermeldung
+            Hub.state = Hub.OFF;
+            Hub.msg = "Zündung aus – Messung beendet";
+            Diag.note("Wartezeit abgelaufen – Messung beendet");
         }
         if (!stop) {
             final String m = Hub.msg; final int st = Hub.state;

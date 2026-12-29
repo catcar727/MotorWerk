@@ -48,6 +48,21 @@ public class TripsTest {
         assertEquals(1, Trips.list(dir).length());
     }
 
+    @Test public void pauseDoesNotCountAndTripContinues() throws Exception {
+        File dir = Files.createTempDirectory("mw").toFile();
+        Trips.Live l = new Trips.Live(dir, false);
+        l.sample(60, 2000, 40, 20, 90, 6, Double.NaN, Double.NaN);
+        Thread.sleep(1100);
+        l.sample(60, 2000, 40, 20, 90, 6, Double.NaN, Double.NaN);
+        Thread.sleep(2300);          // Unterbrechung
+        l.resume();
+        Thread.sleep(1100);
+        l.sample(60, 2000, 40, 20, 90, 6, Double.NaN, Double.NaN);
+        assertEquals(1, l.pauses);
+        assertTrue("dur " + l.dur, l.dur >= 2 && l.dur <= 3);   // 4,5 s vergangen, davon 2,3 s Pause
+        assertEquals(0, l.accels); assertEquals(0, l.brakes);
+    }
+
     @Test public void splitInTwo() throws Exception {
         File dir = Files.createTempDirectory("mw").toFile();
         trip(dir, 5000000, 1800, true);

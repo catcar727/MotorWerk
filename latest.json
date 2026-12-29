@@ -1,11 +1,11 @@
 {
  "app": "MotorWerk",
  "package": "de.hitzler.motorwerk",
- "version": "1.5",
- "versionCode": 1005,
- "url": "https://raw.githubusercontent.com/catcar727/MotorWerk/main/apk/motorwerk-1.5-release.apk",
- "size": 2289721,
- "sha256": "fde3fc2aeb02465fb927ac444dd0eb13c838470f1c494228f0e16045da391db1",
+ "version": "1.6",
+ "versionCode": 1006,
+ "url": "https://raw.githubusercontent.com/catcar727/MotorWerk/main/apk/motorwerk-1.6-release.apk",
+ "size": 2289961,
+ "sha256": "8f2c4c6a8aebd83909e9be2c6feed073adeb0628ca49f38a6e16a12cc945f365",
  "date": "2026-12-29",
- "notes": "MotorWerk wartet bis zu zehn Minuten auf die Zündung, statt nach wenigen Sekunden aufzugeben. Das Diagnoseprotokoll behält nur noch Sitzungen mit echten Messwerten als vorherige Sitzung."
+ "notes": "Nach „Zündung aus“ bleibt die Fahrt 5 Minuten offen und läuft bei Weiterfahrt als dieselbe Fahrt weiter (Pause zählt nicht). Danach endet die Messung still statt mit Fehlermeldung."
 }
