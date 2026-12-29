@@ -62,6 +62,7 @@ public class ObdService extends Service {
     private double simLat = 48.137, simLon = 11.575, simHead = 0.6;
     private final Map<String, Long> alertAt = new HashMap<>();
     private long lastNotif = 0;
+    private long lastSpeedTs = 0;
     private volatile String lastText = "Verbinde …";
 
     public static boolean running() { return inst != null; }
@@ -335,9 +336,12 @@ public class ObdService extends Service {
                 alerts = cfg.optBoolean("alerts", true);
                 Set<String> need = new LinkedHashSet<>(java.util.Arrays.asList("0D", "0C", "04", "11", "05"));
                 boolean wantFuel = true, wantBoost = false;
-                for (Prefs.Tile t : Prefs.tiles(cfg)) {
-                    if (t.id.equals("LD")) wantBoost = true;
-                    else if (!Pids.get(t.id).computed()) need.add(t.id);
+                List<Prefs.Tile> shown = new ArrayList<>(Prefs.tiles(cfg));
+                shown.addAll(Prefs.autoTiles(cfg));
+                for (Prefs.Tile t : shown) {
+                    String id = Drive.peakSource(t.id) != null ? Drive.peakSource(t.id) : t.id;
+                    if (id.equals("LD")) wantBoost = true;
+                    else if (!Pids.get(id).computed()) need.add(id);
                 }
                 if (wantFuel) { need.add("5E"); if (!sup.contains("5E") || retryAt.containsKey("5E")) need.add("10"); }
                 if (wantBoost) { need.add("0B"); need.add("33"); }
@@ -385,7 +389,17 @@ public class ObdService extends Service {
             // Fahrt
             double v = Hub.get("0D", 4000), rpm = Hub.get("0C", 4000);
             boolean active = (!Double.isNaN(rpm) && rpm > 300) || (!Double.isNaN(v) && v > 2);
-            if (Hub.trip == null && autoTrip && active && !tripManualStop) Hub.trip = new Trips.Live(Trips.dir(this), Hub.demo);
+            if (Hub.trip == null && autoTrip && active && !tripManualStop) { Hub.trip = new Trips.Live(Trips.dir(this), Hub.demo); Drive.resetPeaks(); }
+            Drive.updatePeaks();
+            Long vt = Hub.ts.get("0D");
+            if (vt != null && vt != lastSpeedTs) {
+                lastSpeedTs = vt;
+                double s100 = Drive.speed(vt, Hub.get("0D", 4000));
+                if (!Double.isNaN(s100)) {
+                    Prefs.addSprint(this, s100);
+                    Hub.notice(String.format(Locale.GERMANY, "0–100 km/h in %.1f s", s100));
+                }
+            }
             if (!active && tripManualStop && (Double.isNaN(v) || v < 1) && (Double.isNaN(rpm) || rpm < 100)) tripManualStop = false;
             Trips.Live trip = Hub.trip;
             if (trip != null && now - lastSample >= 1000) {

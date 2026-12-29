@@ -75,6 +75,26 @@ public class DashScreen extends Screen implements SurfaceCallback {
         return cfg;
     }
 
+    // Automatischer Seitenwechsel: eine Seite für den Stand, eine für die Fahrt
+    private int motion = 0; // 0 unbekannt, 1 steht, 2 fährt
+    private long stillSince = 0;
+
+    private void autoPage(JSONObject cf) {
+        int stand = Prefs.autoStandPage(cf), drive = Prefs.autoDrivePage(cf);
+        if (stand <= 0 && drive <= 0) return;
+        double v = Hub.get("0D", 4000);
+        if (Double.isNaN(v)) return;
+        long now = System.currentTimeMillis();
+        int pages = GaugeRenderer.pages(cf);
+        if (v >= 8) {
+            stillSince = 0;
+            if (motion != 2) { motion = 2; if (drive > 0) page = Math.min(drive, pages) - 1; }
+        } else if (v < 0.5) {
+            if (stillSince == 0) stillSince = now;
+            if (motion != 1 && now - stillSince > 4000) { motion = 1; if (stand > 0) page = Math.min(stand, pages) - 1; }
+        } else stillSince = 0;
+    }
+
     private void nextPage() {
         page = (page + 1) % GaugeRenderer.pages(cfg());
         render();
@@ -105,7 +125,11 @@ public class DashScreen extends Screen implements SurfaceCallback {
             c = s.lockCanvas(null);
             if (c == null) return;
             Rect area = stable != null ? stable : visible;
-            renderer.draw(c, sw, sh, area, dpi / 160f, cfg(), page);
+            JSONObject cf = cfg();
+            autoPage(cf);
+            String nm = Prefs.night(cf);
+            boolean night = "an".equals(nm) || ("auto".equals(nm) && getCarContext().isDarkMode());
+            renderer.draw(c, sw, sh, area, dpi / 160f, cf, page, night);
         } catch (Exception ignored) {
         } finally {
             if (c != null) try { s.unlockCanvasAndPost(c); } catch (Exception ignored) {}

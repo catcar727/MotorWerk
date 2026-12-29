@@ -289,3 +289,35 @@ input[type=range]{width:100%;margin:14px 0 6px;accent-color:#fff;height:28px}
 #map .leaflet-bar a.leaflet-disabled{color:#555;background:rgba(0,0,0,.72)}
 #tvInfo{margin-top:10px;min-height:22px}
 #mapStyles{margin-top:10px}
+
+/* 2.0: neue Stile, Auto-Auswahl, Leuchtband, Nachtfarbe */
+.live-tabs{margin-top:18px}
+.pg-t{grid-column:1/-1;font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--tx2);border-top:1px solid var(--line);padding-top:14px;margin-top:10px}
+.pg-t:first-child{border-top:0;margin-top:0}
+.au-set{width:100%}
+.set.col{flex-direction:column;align-items:flex-start;gap:12px}
+.g .rim{fill:none;stroke:var(--line2);stroke-width:.7}
+.g .hot{fill:none;stroke:var(--red);stroke-width:2.2}
+.g .tk{stroke:var(--mu);stroke-width:.8;stroke-linecap:round}
+.g .tk.mj{stroke:var(--tx2);stroke-width:1.3}
+.g .num{fill:var(--tx2);font-weight:400}
+.g .seg{fill:none;stroke:var(--line);stroke-width:7}
+.g .seg.hot{stroke:#3a1f1a}
+.g .seg.on{stroke:var(--acc)}
+.g .seg.hot.on{stroke:var(--red)}
+.g.warn .seg.on{stroke:var(--red)}
+.g text.st{text-anchor:start}
+.g .grid{stroke:var(--line);stroke-width:.6}
+.g .spark{fill:none;stroke:var(--acc);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+.g.warn .spark{stroke:var(--red)}
+.g .dot{fill:var(--tx)}
+.band{display:flex;align-items:center;gap:4px;margin:16px 0 2px;height:18px}
+.band[hidden]{display:none}
+.band i{flex:1;height:6px;border-radius:3px;background:var(--line)}
+.band i.g{background:var(--ok)}.band i.a{background:var(--acc)}.band i.r{background:var(--red)}
+.band.over i{animation:blink .4s steps(2) infinite}
+@keyframes blink{50%{opacity:.15}}
+.band .arr{width:22px;height:18px;flex:none;position:relative}
+.band.up .arr::before,.band.down .arr::before{content:"";position:absolute;left:5px;top:5px;width:9px;height:9px;border-left:2.4px solid var(--red);border-top:2.4px solid var(--red);transform:rotate(45deg)}
+.band.down .arr::before{border-color:var(--acc);transform:rotate(225deg);top:1px}
+.night .g text{fill:#b4b4b4}.night .g .unit{fill:#626262}.night .g .lab,.night .g .num{fill:#8c8c8c}

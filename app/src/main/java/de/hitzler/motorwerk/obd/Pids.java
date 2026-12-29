@@ -30,6 +30,12 @@ public final class Pids {
         a("KV", "Verbrauch", "Verbrauch", "l/100", 0, 30, 1, 0, null);
         a("KH", "Verbrauch pro Stunde", "Verbrauch", "l/h", 0, 40, 1, 0, null);
         a("LD", "Ladedruck", "Ladedruck", "bar", -1, 2, 2, 0, null);
+        a("ZH", "0–100 km/h", "0–100", "s", 0, 20, 1, 0, null);
+        a("XV", "Höchstes Tempo der Fahrt", "Max. Tempo", "km/h", 0, 260, 0, 0, null);
+        a("XR", "Höchste Drehzahl der Fahrt", "Max. Drehzahl", "U/min", 0, 8000, 0, 0, null);
+        a("XT", "Höchste Kühlmitteltemperatur der Fahrt", "Max. Kühlmittel", "°C", -40, 130, 0, 0, null);
+        a("XO", "Höchste Öltemperatur der Fahrt", "Max. Öl", "°C", -40, 160, 0, 0, null);
+        a("XL", "Höchster Ladedruck der Fahrt", "Max. Ladedruck", "bar", -1, 2, 2, 0, null);
         a("0B", "Saugrohrdruck", "Saugrohr", "kPa", 0, 255, 0, 1, d -> d[0]);
         a("0F", "Ansauglufttemperatur", "Ansaugluft", "°C", -20, 80, 0, 1, d -> d[0] - 40.0);
         a("46", "Außentemperatur", "Außen", "°C", -30, 50, 0, 1, d -> d[0] - 40.0);

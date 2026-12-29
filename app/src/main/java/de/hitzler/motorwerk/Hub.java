@@ -43,8 +43,37 @@ public final class Hub {
     public static volatile long lastAlertTime = 0;
 
     public static void put(String id, double v) {
+        long now = System.currentTimeMillis();
         val.put(id, v);
-        ts.put(id, System.currentTimeMillis());
+        ts.put(id, now);
+        Long h = histAt.get(id);
+        if (h == null || now - h >= 1000) { histAt.put(id, now); pushHist(id, v); }
+    }
+
+    // Verlauf der letzten Werte (ein Punkt pro Sekunde) für die Verlaufsanzeige
+    private static final int HIST = 90;
+    private static final Map<String, float[]> hist = new ConcurrentHashMap<>();
+    private static final Map<String, int[]> histN = new ConcurrentHashMap<>();
+    private static final Map<String, Long> histAt = new ConcurrentHashMap<>();
+
+    public static void pushHist(String id, double v) {
+        float[] b = hist.get(id);
+        int[] n = histN.get(id);
+        if (b == null) { b = new float[HIST]; n = new int[1]; hist.put(id, b); histN.put(id, n); }
+        synchronized (b) { b[n[0] % HIST] = (float) v; n[0]++; }
+    }
+
+    /** Verlauf in zeitlicher Reihenfolge, ältester Wert zuerst. */
+    public static float[] history(String id) {
+        float[] b = hist.get(id);
+        int[] n = histN.get(id);
+        if (b == null) return new float[0];
+        synchronized (b) {
+            int cnt = Math.min(n[0], HIST);
+            float[] out = new float[cnt];
+            for (int i = 0; i < cnt; i++) out[i] = b[(n[0] - cnt + i) % HIST];
+            return out;
+        }
     }
 
     /** Wert, wenn frischer als maxAge ms, sonst NaN. */
@@ -60,12 +89,25 @@ public final class Hub {
             "0C", "0D", "04", "11", "0B", "10", "0E", "49", "5E", "45", "62", "KV", "KH", "LD"));
 
     /** Wie lange ein Wert als aktuell gilt (ms). */
-    public static long fresh(String id) { return FAST.contains(id) ? 6000 : 45000; }
+    public static long fresh(String id) {
+        // Spitzenwerte (X…) und die 0–100-Zeit (ZH) bleiben stehen, bis sie zurückgesetzt werden
+        if (id.length() == 2 && (id.charAt(0) == 'X' || id.equals("ZH"))) return Long.MAX_VALUE / 4;
+        return FAST.contains(id) ? 6000 : 45000;
+    }
 
-    public static void clearLive() { val.clear(); ts.clear(); }
+    /** Freundlicher Hinweis (kein Warnton, keine rote Zeile), z. B. das Ergebnis einer 0–100-Messung. */
+    public static void notice(String text) { alert(text); lastAlertInfo = true; }
+    public static volatile boolean lastAlertInfo = false;
+
+    /** Verwirft die Messwerte; Spitzenwerte und die 0–100-Zeit überstehen eine Pause (Tankstopp). */
+    public static void clearLive() {
+        for (String k : new java.util.ArrayList<>(val.keySet())) if (fresh(k) < 1000000) { val.remove(k); ts.remove(k); }
+        hist.clear(); histN.clear(); histAt.clear();
+    }
 
     public static void alert(String text) {
         lastAlert = text;
+        lastAlertInfo = false;
         lastAlertTime = System.currentTimeMillis();
         for (AlertListener l : alertListeners) {
             try { l.onAlert(text); } catch (Exception ignored) {}

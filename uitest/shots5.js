@@ -1,0 +1,36 @@
+// 2.0: neue Stile, Auto-Auswahl, Leuchtband, Einstellungen
+const { chromium } = require('playwright');
+const path = require('path');
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({viewport: {width: 360, height: 760}, deviceScaleFactor: 2});
+  await ctx.addInitScript(() => { window.__play = true; localStorage.setItem('mw_newsSeen', '"2.0"'); localStorage.setItem('mock_s', '2'); });
+  await ctx.addInitScript({path: path.join(__dirname, 'mock.js')});
+  await ctx.route('https://**', r => r.abort());
+  const p = await ctx.newPage(); p.setDefaultTimeout(5000); const errs = []; p.on('pageerror', e => errs.push(String(e)));
+  const out = n => p.screenshot({path: path.join(__dirname, 'out', n + '.png'), fullPage: false});
+  await p.goto('file://' + path.resolve(__dirname, '../app/src/main/assets/index.html')); await p.waitForTimeout(2600);
+  await p.evaluate(() => { document.querySelectorAll('#sheet:not([hidden]) [data-bg="nein"]').forEach(x => x.click()); });
+  await p.evaluate(() => { cfg.tiles = [{id: '0D', s: 'tacho'}, {id: '0C', s: 'segment'}, {id: '05', s: 'ring'}, {id: 'KV', s: 'verlauf'}, {id: '0C', s: 'tacho'}, {id: 'ZH', s: 'zahl'}]; cfg.shift.on = true; cfg.shift.rpm = 2500; saveCfg(); renderGauges(); });
+  await p.waitForTimeout(6500); await p.evaluate(() => { const n = document.querySelector('#sheet [data-bg="nein"]'); if (n) n.click(); document.querySelector('#sheet').hidden = true; });
+  await p.evaluate(() => document.querySelector('#liveTabs').scrollIntoView()); await out('n1_handy');
+  await p.click('[data-tgt="auto"]'); await p.waitForTimeout(400); await p.evaluate(() => document.querySelector('#liveTabs').scrollIntoView()); await out('n2_auto');
+  await p.evaluate(() => document.querySelector('#liveFoot').scrollIntoView()); await out('n3_autofuss');
+  await p.click('[data-app="2"]'); await p.click('[data-alay="fokus"]');
+  const r = {per: await p.evaluate(() => [cfg.auto.perPage, cfg.auto.layout, cfg.auto.tiles.length, cfg.tiles.length, document.querySelectorAll('.pg-t').length])};
+  await p.click('#gauges .g'); await p.waitForTimeout(300); await out('n4_stil'); await p.click('[data-ts="verlauf"]'); await p.click('#sheetClose');
+  r.sty = await p.evaluate(() => [cfg.auto.tiles[0].s, cfg.tiles[0].s]);
+  await p.click('#editTiles'); await p.waitForTimeout(300); r.edit = await p.evaluate(() => document.querySelector('#sheetBody p').textContent.slice(0, 45)); await p.click('#sheetClose');
+  await p.click('#nav [data-v="set"]'); await p.waitForTimeout(300);
+  await p.evaluate(() => [...document.querySelectorAll('.sec-t')].find(x => x.textContent === 'Android Auto').scrollIntoView()); await out('n5_einst');
+  await p.click('[data-sp="2"]'); await p.click('[data-dp="1"]'); await p.click('[data-srpm="4000"]'); await p.click('[data-night="an"]'); await p.click('[data-ncol="#4f7fa8"]');
+  await p.evaluate(() => document.querySelector('[data-set="aBand"]').click());
+  r.set = await p.evaluate(() => [cfg.auto.standPage, cfg.auto.drivePage, cfg.shift.rpm, cfg.night, cfg.nightAccent, cfg.auto.band, getComputedStyle(document.documentElement).getPropertyValue('--acc')]);
+  r.saved = await p.evaluate(() => JSON.parse(N.cfg()).auto);
+  await p.evaluate(() => [...document.querySelectorAll('.sec-t')].find(x => x.textContent.startsWith('Schalten')).scrollIntoView()); await out('n6_einst2');
+  await p.click('[data-act="sprint"]'); await p.waitForTimeout(300); await out('n7_sprint'); await p.click('#sheetClose');
+  await p.click('[data-act="autoEdit"]'); await p.waitForTimeout(300); r.view = await p.evaluate(() => [view, tgt]);
+  await p.click('#nav [data-v="trips"]'); await p.waitForTimeout(300);
+  console.log(JSON.stringify(r), 'Fehler:', JSON.stringify(errs));
+  await b.close();
+})();

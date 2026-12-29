@@ -93,6 +93,9 @@ public final class Trips {
                 o.put("brakes", brakes); o.put("accels", accels); o.put("idle", idle);
                 o.put("gps", gpsPoints > 5); o.put("points", points);
                 o.put("tempMax", Double.isNaN(tempMax) ? JSONObject.NULL : Math.round(tempMax));
+                double ld = Drive.peak("XL"), oil = Drive.peak("XO");
+                if (!Double.isNaN(ld)) o.put("ldMax", Math.round(ld * 100) / 100.0);
+                if (!Double.isNaN(oil)) o.put("oilMax", Math.round(oil));
             } catch (Exception ignored) {}
             return o;
         }

@@ -1,3 +1,11 @@
+MotorWerk 2.0 (nur Google Play)
+- Android Auto: eigene Auswahl (cfg.auto), 1 bis 4 Anzeigen pro Seite, Aufteilung gleich groß oder Fokus, Kopfzeile entfällt
+- Neue Stile: Tacho, Segment, Ring, Verlauf (90 s)
+- Leuchtband zur Drehzahl und Schaltempfehlung (Schaltdrehzahl einstellbar)
+- 0–100-Messung (Anzeige ZH, Liste der letzten 20), Spitzenwerte der Fahrt als Anzeigen (XV, XR, XT, XO, XL)
+- Seitenwechsel im Stand / bei Fahrt, Nachtfarbe (Auto: Nachtmodus des Autos; Handy: 20 bis 6 Uhr)
+- Upload in den internen Test über .github/workflows/play.yml, sobald play/*.aab auf main landet
+
 MotorWerk 1.9
 - Dunkle Karte: OpenStreetMap statt CARTO (CARTO verlangt seit September 2026 einen API-Schlüssel)
 

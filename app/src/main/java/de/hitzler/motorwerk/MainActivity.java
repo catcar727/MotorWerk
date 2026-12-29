@@ -340,6 +340,11 @@ public class MainActivity extends Activity {
             return o.toString();
         }
 
+        @JavascriptInterface public String sprints() { return Prefs.sprints(MainActivity.this).toString(); }
+        @JavascriptInterface public void sprintsClear() { Prefs.clearSprints(MainActivity.this); Drive.resetSprint(); }
+        @JavascriptInterface public int sprintState() { return Drive.sprintState; }
+        @JavascriptInterface public void peaksReset() { Drive.resetPeaks(); }
+
         @JavascriptInterface public String catalog() {
             JSONArray a = new JSONArray();
             Set<String> sup = Hub.supported;

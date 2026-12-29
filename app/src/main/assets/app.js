@@ -24,9 +24,26 @@ const dur = s => s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 
 /* ---------- Zustand ---------- */
 let cfg = J(() => N.cfg(), {tiles: [], accent: '#e8b04b', perPage: 4, alerts: true, autoDtc: true, autoTrip: true});
 let cat = [], catById = {}, st = {s: 0, msg: ''}, live = {};
-const STYLES = [['bogen', 'Bogen'], ['zeiger', 'Zeiger'], ['balken', 'Balken'], ['zahl', 'Zahl']];
+const STYLES = [['bogen', 'Bogen'], ['tacho', 'Tacho'], ['zeiger', 'Zeiger'], ['segment', 'Segment'], ['ring', 'Ring'], ['balken', 'Balken'], ['zahl', 'Zahl'], ['verlauf', 'Verlauf']];
+const NIGHTS = ['#c8442f', '#b9772a', '#5c8f66', '#4f7fa8', '#8a8a8a'];
+// Ergänzt, was ältere Einstellungen noch nicht kennen. Android Auto hat eine eigene Auswahl (höchstens 4 je Seite).
+function normCfg() {
+  let neu = false;
+  if (!cfg.auto) { cfg.auto = {tiles: JSON.parse(JSON.stringify(cfg.tiles || [])), perPage: Math.min(4, cfg.perPage || 4), layout: 'raster', band: false, standPage: 0, drivePage: 0}; neu = true; }
+  if (!cfg.shift) cfg.shift = {on: false, rpm: 3000};
+  if (!cfg.nightAccent) cfg.nightAccent = NIGHTS[0];
+  if (!cfg.night) cfg.night = 'auto';
+  return neu;
+}
+let tgt = 'phone';
+const TL = () => tgt === 'auto' ? cfg.auto.tiles : cfg.tiles;
+const setTL = l => { if (tgt === 'auto') cfg.auto.tiles = l; else cfg.tiles = l; };
+const autoPages = () => Math.max(1, Math.ceil(cfg.auto.tiles.length / cfg.auto.perPage));
+const nightOn = () => { const h = new Date().getHours(); return cfg.night === 'an' || (cfg.night === 'auto' && (h >= 20 || h < 6)); };
+function applyColors() { const n = nightOn(), r = document.documentElement; r.style.setProperty('--acc', n ? cfg.nightAccent : cfg.accent); r.classList.toggle('night', n); }
 const COLORS = ['#e8b04b', '#e5674f', '#e58a4f', '#d9d04e', '#7cc08a', '#4fc3b0', '#5aa9e6', '#7d8cf0', '#b584e8', '#e87fb4', '#ffffff'];
-function saveCfg() { N && N.setCfg(JSON.stringify(cfg)); document.documentElement.style.setProperty('--acc', cfg.accent); }
+function saveCfg() { N && N.setCfg(JSON.stringify(cfg)); applyColors(); }
+if (normCfg()) saveCfg();
 function loadCat() { cat = J(() => N.catalog(), []); catById = {}; cat.forEach(p => catById[p.id] = p); }
 function loadState() { st = J(() => N.state(), {s: 0, msg: ''}); }
 const perms = () => J(() => N.perms(), {bt: true, scan: true, loc: true, notif: true, bg: true});
@@ -159,6 +176,10 @@ function pickCarBt() {
 
 /* ---------- Anzeigen ---------- */
 const ARC = 'M21.72 80.28A40 40 0 1 1 78.28 80.28';
+const niceStep = raw => { const pw = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / pw; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * pw; };
+const arcP = (cx, cy, r, a0, a1) => { const q = a => [(cx + Math.cos(a * Math.PI / 180) * r).toFixed(2), (cy + Math.sin(a * Math.PI / 180) * r).toFixed(2)], s = q(a0), e = q(a1); return `M${s[0]} ${s[1]}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${e[0]} ${e[1]}`; };
+const hist = {}; let histAt = 0;
+const SHIFTS = [2000, 2500, 3000, 3500, 4000, 5000, 6000];
 function gaugeSvg(t, i) {
   const p = catById[t.id]; if (!p) return '';
   const lab = esc(p.k), unit = esc(p.u);
@@ -171,6 +192,27 @@ function gaugeSvg(t, i) {
     }
     inner = ticks + `<line class="ndl" x1="50" y1="52" x2="81" y2="52"/><circle class="hub" cx="50" cy="52" r="2.4"/>` +
       `<text class="val" x="50" y="80" font-size="15"></text><text class="unit" x="50" y="90" font-size="6.2">${lab}${unit ? ' · ' + unit : ''}</text>`;
+  } else if (t.s === 'tacho') {
+    const k = p.max >= 2000, div = k ? 1000 : 1, step = niceStep((p.max - p.min) / 6);
+    let sc = `<path class="rim" d="${arcP(50, 52, 40, 135, 405)}"/>`;
+    if (p.hi != null && p.hi < p.max) sc += `<path class="hot" d="${arcP(50, 52, 38.4, 135 + 270 * (p.hi - p.min) / (p.max - p.min), 405)}"/>`;
+    for (let tv = Math.ceil(p.min / step - 1e-9) * step; tv <= p.max + 1e-9; tv += step / 2) {
+      const major = Math.abs(tv / step - Math.round(tv / step)) < 1e-6, a = (135 + 270 * (tv - p.min) / (p.max - p.min)) * Math.PI / 180, r2 = major ? 34.5 : 37;
+      sc += `<line class="tk${major ? ' mj' : ''}" x1="${(50 + Math.cos(a) * 40).toFixed(2)}" y1="${(52 + Math.sin(a) * 40).toFixed(2)}" x2="${(50 + Math.cos(a) * r2).toFixed(2)}" y2="${(52 + Math.sin(a) * r2).toFixed(2)}"/>`;
+      if (major) { const sh = tv / div; sc += `<text class="num" x="${(50 + Math.cos(a) * 28.5).toFixed(2)}" y="${(54 + Math.sin(a) * 28.5).toFixed(2)}" font-size="5.6">${Math.abs(sh - Math.round(sh)) < 1e-6 ? Math.round(sh) : de(sh, 1)}</text>`; }
+    }
+    inner = sc + `<text class="unit" x="50" y="41" font-size="4.6">${k ? '×1000 ' : ''}${unit}</text><line class="ndl" x1="45" y1="52" x2="83" y2="52"/><circle class="hub" cx="50" cy="52" r="2.6"/>` +
+      `<text class="val" x="50" y="78" font-size="13"></text><text class="lab" x="50" y="86.5" font-size="5.2">${lab.toUpperCase()}</text>`;
+  } else if (t.s === 'segment') {
+    let sg = '';
+    for (let k = 0; k < 28; k++) { const hot = p.hi != null && p.min + (k + .5) / 28 * (p.max - p.min) > p.hi; sg += `<path class="seg${hot ? ' hot' : ''}" data-k="${k}" d="${arcP(50, 53, 39, 135 + k * 270 / 28 + 1.1, 135 + (k + 1) * 270 / 28 - 1.1)}"/>`; }
+    inner = sg + `<text class="val" x="50" y="60" font-size="22"></text><text class="unit" x="50" y="71" font-size="6">${unit}</text><text class="lab" x="50" y="95" font-size="6.4">${lab.toUpperCase()}</text>`;
+  } else if (t.s === 'ring') {
+    inner = `<circle class="bg" cx="50" cy="50" r="41" stroke-width="4.4"/><circle class="fg" cx="50" cy="50" r="41" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" stroke-width="4.4" transform="rotate(-90 50 50)"/>` +
+      `<text class="lab" x="50" y="34" font-size="6">${lab.toUpperCase()}</text><text class="val" x="50" y="60" font-size="23"></text><text class="unit" x="50" y="71" font-size="6">${unit}</text>`;
+  } else if (t.s === 'verlauf') {
+    inner = `<text class="lab st" x="6" y="16" font-size="6.4">${lab.toUpperCase()}</text><text class="val st" x="6" y="41" font-size="24"></text><text class="unit st" x="94" y="16" font-size="6" style="text-anchor:end">${unit}</text>` +
+      `<line class="grid" x1="6" y1="50" x2="94" y2="50"/><line class="grid" x1="6" y1="92" x2="94" y2="92"/><polyline class="spark" points=""/><circle class="dot" r="1.8" cx="-9" cy="-9"/>`;
   } else if (t.s === 'balken') {
     inner = `<text class="lab" x="50" y="26" font-size="6.6">${lab.toUpperCase()}</text><text class="val" x="50" y="56" font-size="26"></text>` +
       `<path class="bg" d="M12 70H88" stroke-width="3"/><path class="fg" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" d="M12 70H88" stroke-width="3"/>` +
@@ -184,9 +226,26 @@ function gaugeSvg(t, i) {
   return `<div class="g na" data-i="${i}" data-id="${t.id}" data-s="${t.s}"><svg viewBox="0 0 100 100">${inner}</svg></div>`;
 }
 function renderGauges() {
-  $('#gauges').innerHTML = cfg.tiles.map(gaugeSvg).join('');
-  $('#liveFoot').innerHTML = '<button class="btn" id="editTiles">Anzeigen bearbeiten</button>';
+  const au = tgt === 'auto', L = TL(), per = cfg.auto.perPage;
+  $('#liveTabs').innerHTML = `<button class="chip ${au ? '' : 'on'}" data-tgt="phone">Handy</button><button class="chip ${au ? 'on' : ''}" data-tgt="auto">Android Auto</button>`;
+  let h = '';
+  L.forEach((t, i) => { if (au && i % per === 0) h += `<div class="pg-t">Seite ${i / per + 1}${cfg.auto.layout === 'fokus' && per > 1 ? ' · erste Anzeige groß' : ''}</div>`; h += gaugeSvg(t, i); });
+  $('#gauges').innerHTML = h || '<div class="empty" style="grid-column:1/-1">Noch keine Anzeigen gewählt.</div>';
+  let f = '<button class="btn" id="editTiles">Anzeigen bearbeiten</button>';
+  if (au) f += '<div class="au-set"><div class="fb-l">Anzeigen pro Seite im Auto</div><div class="chips">' + [1, 2, 3, 4].map(n => `<button class="chip ${per === n ? 'on' : ''}" data-app="${n}">${n}</button>`).join('') + '</div>' +
+    '<div class="fb-l">Aufteilung</div><div class="chips">' + [['raster', 'Gleich groß'], ['fokus', 'Fokus']].map(l => `<button class="chip ${cfg.auto.layout === l[0] ? 'on' : ''}" data-alay="${l[0]}">${l[1]}</button>`).join('') + '</div>' +
+    '<p class="hint">So sieht das Auto die Anzeigen, Seite für Seite. Bei „Fokus“ wird die erste Anzeige jeder Seite groß, die übrigen stehen rechts daneben. Leuchtband, Seitenwechsel und Nachtfarbe findest du in den Einstellungen.</p></div>';
+  $('#liveFoot').innerHTML = f;
+  const b = $('#band'); b.innerHTML = '<span class="arr"></span>' + '<i></i>'.repeat(16);
   updateGauges();
+}
+function updateBand() {
+  const b = $('#band'), rpm = live['0C'], show = cfg.shift.on && tgt === 'phone' && rpm != null;
+  b.hidden = !show; if (!show) return;
+  const sr = cfg.shift.rpm, frac = Math.max(0, Math.min(1, (rpm - .55 * sr) / (.45 * sr))), lit = Math.round(frac * 16);
+  const hint = rpm >= sr ? 1 : (rpm < 1250 && rpm > 400 && live['04'] > 70 && live['0D'] > 20 ? -1 : 0);
+  b.className = 'band' + (frac >= 1 ? ' over' : '') + (hint > 0 ? ' up' : hint < 0 ? ' down' : '');
+  b.querySelectorAll('i').forEach((e, k) => e.className = k < lit ? (frac >= 1 || k >= 13 ? 'r' : k >= 8 ? 'a' : 'g') : '');
 }
 function updateGauges() {
   $$('#gauges .g').forEach(g => {
@@ -199,35 +258,66 @@ function updateGauges() {
     const txt = has ? de(v, p.d) : '–';
     if (val.textContent !== txt) {
       val.textContent = txt;
-      if (g.dataset.s === 'bogen' || !g.dataset.s) val.setAttribute('font-size', txt.length > 4 ? 18 : 23);
+      if (g.dataset.s === 'bogen' || !g.dataset.s || g.dataset.s === 'ring' || g.dataset.s === 'segment') val.setAttribute('font-size', txt.length > 4 ? 18 : 23);
       if (g.dataset.s === 'zahl') val.setAttribute('font-size', txt.length > 4 ? 26 : 34);
     }
     const fg = g.querySelector('.fg'); if (fg) { fg.style.strokeDashoffset = 100 - frac * 100; fg.style.opacity = frac > .004 ? 1 : 0; }
     const nd = g.querySelector('.ndl'); if (nd) nd.style.transform = 'rotate(' + (135 + 270 * frac) + 'deg)';
     g.querySelectorAll('.tick').forEach(t => t.classList.toggle('on', has && +t.dataset.k / 10 <= frac + .001));
+    const lit = has ? Math.round(frac * 28) : 0;
+    g.querySelectorAll('.seg').forEach(t => t.classList.toggle('on', +t.dataset.k < lit));
+    const sp = g.querySelector('.spark');
+    if (sp) {
+      const a = hist[g.dataset.id] || [];
+      if (a.length > 1) {
+        let lo = Math.min(...a), up = Math.max(...a); const ms = (p.max - p.min) * .08;
+        if (up - lo < ms) { const m = (up + lo) / 2; lo = m - ms / 2; up = m + ms / 2; }
+        const pts = a.map((q, i) => [6 + 88 * (i + 90 - a.length) / 89, 90 - (q - lo) / (up - lo) * 38]);
+        sp.setAttribute('points', pts.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' '));
+        const d = g.querySelector('.dot'), e = pts[pts.length - 1]; d.setAttribute('cx', e[0].toFixed(1)); d.setAttribute('cy', e[1].toFixed(1));
+      } else sp.setAttribute('points', '');
+    }
   });
+  updateBand();
 }
 $('#gauges').addEventListener('click', e => {
   const g = e.target.closest('.g'); if (!g) return;
   tileSheet(+g.dataset.i);
 });
+$('#liveTabs').addEventListener('click', e => { const b = e.target.closest('[data-tgt]'); if (b) { tgt = b.dataset.tgt; renderGauges(); } });
+function sprintList() {
+  const l = J(() => N.sprints(), []);
+  if (!l.length) return '<div class="empty">Noch keine Messung.</div>';
+  const best = Math.min(...l.map(x => x.s));
+  return l.map(x => `<div class="set"><div class="l">${de(x.s, 1)} s${x.s === best ? ' · Bestzeit' : ''}<small>${tDate(x.t)}</small></div></div>`).join('') + '<div class="chips" style="margin-top:14px"><button class="chip" data-act="sprClear">Liste leeren</button></div>';
+}
+function sprintSheet() {
+  openSheet('0–100 km/h', '<p>Die Messung läuft von selbst: anhalten, losfahren, bei 100 km/h steht die Zeit. Gehst du vorher vom Gas, wird sie verworfen. Die Anzeige „0–100 km/h“ zeigt die laufende und die letzte Zeit – füge sie unter „Anzeigen bearbeiten“ hinzu.</p><p class="hint">Das Auto meldet das Tempo nur einige Male pro Sekunde und in ganzen km/h. Rechne mit etwa ±0,3 s. Bitte nur dort, wo es erlaubt und sicher ist.</p>' + sprintList());
+}
 function tileSheet(i) {
-  const t = cfg.tiles[i], p = catById[t.id]; if (!p) return;
+  const t = TL()[i], p = catById[t.id]; if (!p) return;
   let h = '<div class="fb-l">Stil</div><div class="chips">' + STYLES.map(s => `<button class="chip ${t.s === s[0] ? 'on' : ''}" data-ts="${s[0]}" data-i="${i}">${s[1]}</button>`).join('') + '</div>';
   h += '<div class="fb-l">Reihenfolge</div><div class="chips">' +
     `<button class="chip" data-tm="-1" data-i="${i}">Nach vorn</button><button class="chip" data-tm="1" data-i="${i}">Nach hinten</button><button class="chip" data-tm="0" data-i="${i}">Entfernen</button></div>`;
+  if (t.id[0] === 'X') h += '<div class="fb-l">Spitzenwerte</div><div class="chips"><button class="chip" data-act="peakReset">Jetzt zurücksetzen</button></div><p class="hint">Spitzenwerte gelten für die laufende Fahrt und beginnen mit jeder neuen Fahrt von vorn.</p>';
+  if (t.id === 'ZH') h += '<div class="fb-l">Messungen</div><div class="chips"><button class="chip" data-act="sprShow">Letzte Zeiten ansehen</button></div>';
   h += `<p class="hint">Bereich der Anzeige: ${de(p.min, p.d)} bis ${de(p.max, p.d)} ${esc(p.u)}${p.hi != null ? ' · Warnung über ' + de(p.hi, p.d) : ''}${p.lo != null ? ' · Warnung unter ' + de(p.lo, p.d) : ''}</p>`;
   openSheet(p.n, h);
 }
 function editTiles() {
-  const used = new Set(cfg.tiles.map(t => t.id));
+  const used = new Set(TL().map(t => t.id));
   const known = st.s === 2;
   const rows = cat.slice().sort((a, b) => (used.has(b.id) - used.has(a.id)) || ((b.sup === true) - (a.sup === true)));
-  let h = '<p>Diese Auswahl gilt für das Handy und für Android Auto.' + (known ? '' : ' Verbunden siehst du, welche Signale dein Auto liefert.') + '</p>';
+  let h = '<p>' + (tgt === 'auto' ? 'Diese Auswahl gilt nur für Android Auto.' : 'Diese Auswahl gilt für das Handy. Android Auto hat eine eigene Auswahl (oben umschalten).') + (known ? '' : ' Verbunden siehst du, welche Signale dein Auto liefert.') + '</p>';
   h += rows.map(p => `<label class="set"><div class="l">${esc(p.n)}<small>${p.c ? 'berechnet' : 'Signal ' + p.id}${p.u ? ' · ' + esc(p.u) : ''}${known && p.sup === false ? ' · vom Auto nicht geliefert' : ''}</small></div><span class="sw"><input type="checkbox" data-tile="${p.id}" ${used.has(p.id) ? 'checked' : ''}><span></span></span></label>`).join('');
   openSheet('Anzeigen bearbeiten', h);
 }
-$('#liveFoot').addEventListener('click', e => { if (e.target.id === 'editTiles') editTiles(); });
+$('#liveFoot').addEventListener('click', e => {
+  if (e.target.id === 'editTiles') return editTiles();
+  const d = e.target.dataset;
+  if (d.app) { cfg.auto.perPage = +d.app; cfg.auto.standPage = Math.min(cfg.auto.standPage, autoPages()); cfg.auto.drivePage = Math.min(cfg.auto.drivePage, autoPages()); saveCfg(); renderGauges(); }
+  if (d.alay) { cfg.auto.layout = d.alay; saveCfg(); renderGauges(); }
+});
 
 /* ---------- Sheet ---------- */
 function openSheet(t, html) { $('#sheetTitle').textContent = t; $('#sheetBody').innerHTML = html; $('#sheet').hidden = false; $('#sheet .sheet-in').scrollTop = 0; }
@@ -243,11 +333,15 @@ $('#sheet').addEventListener('click', e => {
   if (d.le !== undefined) { clearInterval(leTimer); N.setDeviceLe(d.le, d.n); loadState(); closeSheet(); renderHero(); renderSetup(); if (view === 'set') renderSettings(); toast(d.n + ' gewählt'); }
   if (d.letest !== undefined) { clearInterval(leTimer); N.bleTest(d.letest, d.n); openSheet('Adapter-Test', '<div class="empty">Test läuft … das dauert bis zu 30 Sekunden.<br>Adapter eingesteckt lassen, Zündung an.</div>'); }
   if (d.share) N.share('MotorWerk Adapter-Test', leReport);
-  if (d.ts) { cfg.tiles[+d.i].s = d.ts; saveCfg(); renderGauges(); tileSheet(+d.i); }
+  if (d.ts) { TL()[+d.i].s = d.ts; saveCfg(); renderGauges(); tileSheet(+d.i); }
+  if (d.act === 'peakReset') { N.peaksReset(); closeSheet(); toast('Spitzenwerte zurückgesetzt'); }
+  if (d.act === 'sprShow') sprintSheet();
+  if (d.act === 'sprClear') { N.sprintsClear(); sprintSheet(); }
   if (d.tm !== undefined) {
     const i = +d.i, m = +d.tm;
-    if (m === 0) cfg.tiles.splice(i, 1);
-    else { const j = i + m; if (j < 0 || j >= cfg.tiles.length) return; [cfg.tiles[i], cfg.tiles[j]] = [cfg.tiles[j], cfg.tiles[i]]; }
+    const L = TL();
+    if (m === 0) L.splice(i, 1);
+    else { const j = i + m; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; }
     saveCfg(); renderGauges(); closeSheet();
   }
   if (d.act === 'clearYes') { N.command('clear'); closeSheet(); toast('Fehlerspeicher wird gelöscht'); setTimeout(renderCar, 1500); }
@@ -275,7 +369,7 @@ $('#sheet').addEventListener('change', e => {
     return;
   }
   const id = e.target.dataset.tile; if (!id) return;
-  if (e.target.checked) cfg.tiles.push({id, s: 'bogen'}); else cfg.tiles = cfg.tiles.filter(t => t.id !== id);
+  if (e.target.checked) TL().push({id, s: id === 'ZH' || id[0] === 'X' ? 'zahl' : 'bogen'}); else setTL(TL().filter(t => t.id !== id));
   saveCfg(); renderGauges();
 });
 
@@ -334,6 +428,7 @@ function openTrip(id) {
   h += tv.gps ? mapHtml() : '<div class="hint">Für diese Fahrt gibt es keine Route (kein Standort).</div>';
   h += `<div class="kv"><div>${dur(tv.dur)}<small>Dauer</small></div><div>${de(tv.vavg)}<small>⌀ km/h in Fahrt</small></div><div>${de(tv.vmax)}<small>max. km/h</small></div>` +
     `<div>${tv.kv != null ? de(tv.kv, 1) : '–'}<small>l/100 km</small></div><div>${de(tv.fuel, 2)}<small>Liter</small></div><div>${de(tv.rpmMax)}<small>max. U/min</small></div>` +
+    (tv.tempMax != null ? `<div>${de(tv.tempMax)}<small>max. °C Kühlmittel</small></div>` : '') + (tv.ldMax != null ? `<div>${de(tv.ldMax, 2)}<small>max. bar Ladedruck</small></div>` : '') + (tv.oilMax != null ? `<div>${de(tv.oilMax)}<small>max. °C Öl</small></div>` : '') +
     `<div>${tv.brakes}<small>starkes Bremsen</small></div><div>${tv.accels}<small>starkes Beschleunigen</small></div><div>${dur(tv.idle || 0)}<small>Standzeit</small></div></div>`;
   h += '<div class="sec"><h2>Verlauf</h2><div class="chips" id="tvChips">' + SERIES.map(s => `<button class="chip ${s[0] === tvSeries ? 'on' : ''}" data-ser="${s[0]}">${s[1]}</button>`).join('') + '</div><canvas id="chart"></canvas><div class="chart-cap" id="chartCap"></div></div>';
   h += `<div class="live-foot"><button class="btn solid" id="tvShare">Teilen</button><button class="btn" id="tvSplit">Aufteilen</button><button class="btn danger" id="tvDelete">Löschen</button></div>`;
@@ -674,10 +769,20 @@ function renderSettings() {
   h += row('Demo-Modus', 'Gedachtes Auto statt Adapter – zum Ausprobieren', sw('demo', !!st.demo));
   h += row('Bildschirm anlassen', 'Solange die Live-Seite offen und der Adapter verbunden ist', sw('keepOn', ui.keepOn));
   h += '<div class="sec-t">Android Auto</div>';
-  h += row('Anzeigen pro Seite', 'Weitere Anzeigen kommen auf die nächste Seite', '<div class="chips">' + [2, 3, 4, 6].map(n => `<button class="chip ${cfg.perPage === n ? 'on' : ''}" data-pp="${n}">${n}</button>`).join('') + '</div>');
+  const pgs = autoPages(), pgChips = (k, cur) => '<div class="chips">' + [0, ...Array.from({length: pgs}, (_, i) => i + 1)].map(n => `<button class="chip ${cur === n ? 'on' : ''}" data-${k}="${n}">${n ? n : 'Aus'}</button>`).join('') + '</div>';
+  h += row('Anzeigen im Auto', cfg.auto.tiles.length + ' Anzeigen auf ' + pgs + (pgs === 1 ? ' Seite' : ' Seiten') + ' · ' + cfg.auto.perPage + ' pro Seite · ' + (cfg.auto.layout === 'fokus' ? 'Fokus' : 'gleich groß'), '<button class="btn" data-act="autoEdit">Einrichten</button>');
+  h += row('Leuchtband zur Drehzahl', 'Lichtleiste oben im Autobild: füllt sich bis zur Schaltdrehzahl und blinkt darüber', sw('aBand', cfg.auto.band));
+  h += '<div class="set col"><div class="l">Seite im Stand<small>Wechselt von selbst dorthin, sobald das Auto steht – zum Beispiel zu den Temperaturen</small></div>' + pgChips('sp', cfg.auto.standPage) + '</div>';
+  h += '<div class="set col"><div class="l">Seite bei Fahrt<small>Wechselt beim Losfahren dorthin – zum Beispiel zu Tempo und Drehzahl</small></div>' + pgChips('dp', cfg.auto.drivePage) + '</div>';
   h += row('MotorWerk im Auto einrichten', 'Warum die App im Auto fehlen kann und wie sie erscheint', '<button class="btn" data-act="aa">Anleitung</button>');
+  h += '<div class="sec-t">Schalten &amp; Messen</div>';
+  h += row('Schaltempfehlung', 'Pfeil nach oben ab der Schaltdrehzahl, Pfeil nach unten bei zu niedriger Drehzahl unter Last – am Handy und im Leuchtband', sw('shiftOn', cfg.shift.on));
+  h += '<div class="set col"><div class="l">Schaltdrehzahl<small>Ab hier ist das Leuchtband voll</small></div><div class="chips">' + SHIFTS.map(n => `<button class="chip ${cfg.shift.rpm === n ? 'on' : ''}" data-srpm="${n}">${de(n)}</button>`).join('') + '</div></div>';
+  h += row('0–100 km/h', 'Misst von selbst bei jedem Start aus dem Stand', '<button class="btn" data-act="sprint">Zeiten</button>');
   h += '<div class="sec-t">Farbe</div>';
   h += '<div class="set"><div class="colors">' + COLORS.map(c => `<button style="background:${c}" class="${cfg.accent === c ? 'on' : ''}" data-col="${c}" aria-label="Farbe"></button>`).join('') + '</div></div>';
+  h += '<div class="set col"><div class="l">Nachtfarbe<small>Gedämpfte Schrift und eigene Farbe bei Dunkelheit. Automatisch: im Auto mit dem Nachtmodus des Autos, am Handy von 20 bis 6 Uhr</small></div><div class="chips">' + [['auto', 'Automatisch'], ['an', 'Immer'], ['aus', 'Aus']].map(n => `<button class="chip ${cfg.night === n[0] ? 'on' : ''}" data-night="${n[0]}">${n[1]}</button>`).join('') + '</div>' +
+    '<div class="colors" style="margin-top:12px">' + NIGHTS.map(c => `<button style="background:${c}" class="${cfg.nightAccent === c ? 'on' : ''}" data-ncol="${c}" aria-label="Nachtfarbe"></button>`).join('') + '</div></div>';
   h += '<div class="sec-t">Fahrten &amp; Warnungen</div>';
   h += row('Fahrten automatisch aufzeichnen', 'Startet mit dem Motor, endet 5 Minuten nach „Zündung aus“ oder nach 5 Minuten Stillstand', sw('autoTrip', cfg.autoTrip));
   h += row('Warnungen', 'Meldet zu heißes Kühlmittel oder Öl und auffällige Bordspannung – am Handy und im Auto', sw('alerts', cfg.alerts));
@@ -708,15 +813,27 @@ $('#settings').addEventListener('change', e => {
   const v = e.target.checked;
   if (k === 'demo') { if (st.s) N.disconnect(); N.setDemo(v); loadState(); toast(v ? 'Demo-Modus an' : 'Demo-Modus aus'); }
   else if (k in ui) { ui[k] = v; saveUi(); applyKeepOn(); }
+  else if (k === 'aBand') { cfg.auto.band = v; saveCfg(); }
+  else if (k === 'shiftOn') { cfg.shift.on = v; saveCfg(); }
   else { cfg[k] = v; saveCfg(); }
   renderSettings();
 });
 $('#settings').addEventListener('click', e => {
-  const pp = e.target.closest('[data-pp]'); if (pp) { cfg.perPage = +pp.dataset.pp; saveCfg(); return renderSettings(); }
+  const cd = e.target.closest('.chip, [data-ncol]');
+  if (cd) {
+    const d = cd.dataset;
+    if (d.sp !== undefined) { cfg.auto.standPage = +d.sp; saveCfg(); return renderSettings(); }
+    if (d.dp !== undefined) { cfg.auto.drivePage = +d.dp; saveCfg(); return renderSettings(); }
+    if (d.srpm) { cfg.shift.rpm = +d.srpm; saveCfg(); return renderSettings(); }
+    if (d.night) { cfg.night = d.night; saveCfg(); return renderSettings(); }
+    if (d.ncol) { cfg.nightAccent = d.ncol; saveCfg(); return renderSettings(); }
+  }
   const col = e.target.closest('[data-col]'); if (col) { cfg.accent = col.dataset.col; saveCfg(); return renderSettings(); }
   const b = e.target.closest('[data-act]'); if (!b) return;
   switch (b.dataset.act) {
     case 'dev': return pickDevice();
+    case 'autoEdit': tgt = 'auto'; show('live'); return renderGauges();
+    case 'sprint': return sprintSheet();
     case 'carBt': return pickCarBt();
     case 'perm': return N && N.requestPerms();
     case 'bg': if (!perms().loc) { N.requestPerms(); return toast('Zuerst den normalen Standortzugriff erlauben'); } return openBg();
@@ -758,6 +875,9 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. ' + (U ? 'Neue Versionen findet MotorWerk bei jedem Öffnen selbst.' : 'Neue Versionen kommen über Google Play.')}
 ];
 const NEWS = [
+  {v: '2.0', art: 'car', t: 'Android Auto: groß und nach deinem Geschmack', p: 'Im Auto stehen jetzt höchstens vier Anzeigen auf einer Seite – oder drei, zwei, eine einzige. Android Auto hat eine eigene Auswahl: Live › Android Auto. Mit „Fokus“ wird die erste Anzeige jeder Seite groß.'},
+  {v: '2.0', art: 'gauges', t: 'Vier neue Stile', p: 'Tacho mit Skala und rotem Bereich, Segment, Ring und Verlauf – die Kurve der letzten 90 Sekunden. Tippe eine Anzeige an und wähle den Stil.'},
+  {v: '2.0', art: 'trip', t: 'Leuchtband, 0–100 und Spitzenwerte', p: 'Ein Leuchtband zeigt, wann es Zeit zum Schalten ist. MotorWerk misst 0–100 km/h von selbst und merkt sich die höchsten Werte der Fahrt – als eigene Anzeigen wählbar. Dazu: Seitenwechsel im Stand und bei Fahrt, Nachtfarbe. Alles unter Einstellungen.'},
   {v: '1.9', art: 'trip', t: 'Dunkle Karte repariert', p: 'Auf der dunklen Karte deiner Fahrten stand „API KEY REQUIRED“, weil der Kartenanbieter CARTO jetzt einen Schlüssel verlangt. Die dunkle Karte kommt nun von OpenStreetMap.'},
   {v: '1.8', nur: 'direkt', art: 'car', t: 'MotorWerk zieht in den Play Store um', p: 'Das ist die letzte Version auf dem bisherigen Weg. Schick Chris deine Google-Adresse, dann bekommst du Updates künftig von selbst – und Android Auto zeigt MotorWerk ohne Umwege an.'},
   {v: '1.8', nur: 'play', art: 'car', t: 'Jetzt aus dem Play Store', p: 'Updates kommen ab jetzt von selbst über Google Play. Android Auto zeigt MotorWerk damit ohne Umweg an: einmal unter „Startbildschirm anpassen“ anhaken, fertig.'},
@@ -983,6 +1103,7 @@ let scanWasRunning = false, lastDtcT = 0, lastDtcBusy = false;
 function tickLive() {
   if (document.hidden || view !== 'live') return;
   live = st.s === 2 ? J(() => N.live(), {}) : {};
+  if (Date.now() - histAt >= 1000) { histAt = Date.now(); for (const k in live) { const a = hist[k] || (hist[k] = []); a.push(live[k]); if (a.length > 90) a.shift(); } if (st.s !== 2) for (const k in hist) delete hist[k]; }
   updateGauges();
 }
 setInterval(() => { if (!document.hidden) tickState(); }, 1000);
@@ -1008,7 +1129,7 @@ window.onResume = () => {
 };
 
 /* ---------- Start ---------- */
-document.documentElement.style.setProperty('--acc', cfg.accent);
+applyColors(); setInterval(applyColors, 60000);
 loadCat(); loadState(); renderHero(); renderSetup(); renderGauges();
 (() => {
   const sp = $('#splash'); if (!sp) return;

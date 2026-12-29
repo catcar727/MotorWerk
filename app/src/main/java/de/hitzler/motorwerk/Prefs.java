@@ -14,7 +14,7 @@ public final class Prefs {
     public static final String DEFAULT_CFG =
             "{\"tiles\":[{\"id\":\"0D\",\"s\":\"bogen\"},{\"id\":\"0C\",\"s\":\"bogen\"},{\"id\":\"05\",\"s\":\"bogen\"},{\"id\":\"KV\",\"s\":\"zahl\"},"
                     + "{\"id\":\"04\",\"s\":\"balken\"},{\"id\":\"42\",\"s\":\"zeiger\"},{\"id\":\"11\",\"s\":\"balken\"},{\"id\":\"2F\",\"s\":\"bogen\"}],"
-                    + "\"accent\":\"#e8b04b\",\"perPage\":4,\"alerts\":true,\"autoDtc\":true,\"autoTrip\":true,\"night\":\"auto\"}";
+                    + "\"accent\":\"#e8b04b\",\"perPage\":4,\"alerts\":true,\"autoDtc\":true,\"autoTrip\":true,\"night\":\"auto\",\"nightAccent\":\"#c8442f\",\"shift\":{\"on\":false,\"rpm\":3000}}";
 
     public static SharedPreferences sp(Context c) {
         return c.getApplicationContext().getSharedPreferences("motorwerk", Context.MODE_PRIVATE);
@@ -38,9 +38,44 @@ public final class Prefs {
 
     public static class Tile { public String id, style; }
 
-    public static List<Tile> tiles(JSONObject cfg) {
+    public static List<Tile> tiles(JSONObject cfg) { return tiles(cfg.optJSONArray("tiles")); }
+
+    /** Eigene Auswahl für Android Auto; fehlt sie, gilt die Auswahl vom Handy. */
+    public static List<Tile> autoTiles(JSONObject cfg) {
+        JSONObject a = cfg.optJSONObject("auto");
+        JSONArray t = a == null ? null : a.optJSONArray("tiles");
+        return t == null ? tiles(cfg) : tiles(t);
+    }
+
+    /** Anzeigen pro Seite im Auto: 1 bis 4. */
+    public static int autoPerPage(JSONObject cfg) {
+        JSONObject a = cfg.optJSONObject("auto");
+        int per = a != null && a.has("perPage") ? a.optInt("perPage", 4) : cfg.optInt("perPage", 4);
+        return Math.max(1, Math.min(4, per));
+    }
+
+    /** "raster" (gleich große Felder) oder "fokus" (eine große Anzeige, die übrigen daneben). */
+    public static String autoLayout(JSONObject cfg) {
+        JSONObject a = cfg.optJSONObject("auto");
+        return a == null ? "raster" : a.optString("layout", "raster");
+    }
+
+    private static JSONObject auto(JSONObject cfg) { JSONObject a = cfg.optJSONObject("auto"); return a == null ? new JSONObject() : a; }
+
+    /** Leuchtband zur Drehzahl oben im Autobild. */
+    public static boolean autoBand(JSONObject cfg) { return auto(cfg).optBoolean("band", false); }
+    /** Seite (1 …), auf die im Stand bzw. bei Fahrt gewechselt wird; 0 = kein Wechsel. */
+    public static int autoStandPage(JSONObject cfg) { return auto(cfg).optInt("standPage", 0); }
+    public static int autoDrivePage(JSONObject cfg) { return auto(cfg).optInt("drivePage", 0); }
+
+    public static boolean shiftOn(JSONObject cfg) { JSONObject s = cfg.optJSONObject("shift"); return s != null && s.optBoolean("on", false); }
+    public static double shiftRpm(JSONObject cfg) { JSONObject s = cfg.optJSONObject("shift"); return s == null ? 3000 : Math.max(1200, s.optDouble("rpm", 3000)); }
+
+    /** "auto" (wie das Auto es meldet), "an" oder "aus". */
+    public static String night(JSONObject cfg) { return cfg.optString("night", "auto"); }
+
+    private static List<Tile> tiles(JSONArray a) {
         List<Tile> l = new ArrayList<>();
-        JSONArray a = cfg.optJSONArray("tiles");
         if (a == null) return l;
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.optJSONObject(i);
@@ -66,6 +101,22 @@ public final class Prefs {
             return a;
         } catch (Exception e) { return new JSONArray(); }
     }
+
+    /** Die letzten 0–100-Messungen, neueste zuerst: [{t: Zeitpunkt, s: Sekunden}]. */
+    public static JSONArray sprints(Context c) {
+        try { return new JSONArray(sp(c).getString("sprints", "[]")); } catch (Exception e) { return new JSONArray(); }
+    }
+
+    public static void addSprint(Context c, double s) {
+        try {
+            JSONArray old = sprints(c), neu = new JSONArray();
+            neu.put(new JSONObject().put("t", System.currentTimeMillis()).put("s", Math.round(s * 10) / 10.0));
+            for (int i = 0; i < old.length() && i < 19; i++) neu.put(old.get(i));
+            sp(c).edit().putString("sprints", neu.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    public static void clearSprints(Context c) { sp(c).edit().remove("sprints").apply(); }
 
     public static boolean le(Context c) { return "le".equals(sp(c).getString("devType", "spp")); }
     public static boolean demo(Context c) { return sp(c).getBoolean("demo", false); }
