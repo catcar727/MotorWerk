@@ -285,10 +285,10 @@ function renderGauges() {
       h += `<button class="pg-t" data-pg="${pi}">Seite ${pi + 1}<span>${pg.tiles.length} von 4${pg.layout === 'fokus' && pg.tiles.length > 1 ? ' · Fokus' : ''} · bearbeiten ›</span></button>`;
       h += pg.tiles.map((t, i) => gaugeSvg(t, i).replace('<div class="g na"', `<div data-pg="${pi}" class="g na"`)).join('') || '<div class="empty" style="grid-column:1/-1">Noch leer. Tippe oben auf „bearbeiten“.</div>';
     });
-    f = '<button class="btn" id="newPage">Neue Seite</button><div class="au-set"><p class="hint">So sieht das Auto die Anzeigen, Seite für Seite, mit höchstens vier Anzeigen je Seite. Tippe auf eine Seite, um ihre Anzeigen zu wählen, die Aufteilung zu ändern oder die Seite zu verschieben. Tippe auf eine Anzeige, um Stil und Farbe zu ändern oder sie auf eine andere Seite zu schieben. Dieselbe Anzeige darf auf mehreren Seiten stehen.</p></div>';
+    f = '<button class="btn solid" id="arrange">Anordnen</button><button class="btn" id="newPage">Neue Seite</button><div class="au-set"><p class="hint">So sieht das Auto die Anzeigen, Seite für Seite, mit höchstens vier Anzeigen je Seite. Tippe auf eine Seite, um ihre Anzeigen zu wählen, die Aufteilung zu ändern oder die Seite zu verschieben. Tippe auf eine Anzeige, um Stil und Farbe zu ändern oder sie auf eine andere Seite zu schieben. Dieselbe Anzeige darf auf mehreren Seiten stehen.</p></div>';
   } else {
     h = cfg.tiles.map(gaugeSvg).join('');
-    f = '<button class="btn" id="editTiles">Anzeigen bearbeiten</button>';
+    f = '<button class="btn" id="editTiles">Anzeigen bearbeiten</button><button class="btn" id="arrange">Anordnen</button>';
   }
   $('#gauges').innerHTML = h || '<div class="empty" style="grid-column:1/-1">Noch keine Anzeigen gewählt.</div>';
   $('#liveFoot').innerHTML = f;
@@ -371,6 +371,96 @@ function tileSheet(i) {
   h += `<p class="hint">Bereich der Anzeige: ${de(p.min, p.d)} bis ${de(p.max, p.d)} ${esc(p.u)}${p.hi != null ? ' · Warnung über ' + de(p.hi, p.d) : ''}${p.lo != null ? ' · Warnung unter ' + de(p.lo, p.d) : ''}</p>`;
   openSheet(p.n, h);
 }
+/* ---------- Anordnen: Liste mit Ziehen und direkter Platzwahl ---------- */
+let arrOpen = null; // aufgeklappte Platzwahl: {k: 'i' | 'p', pg, i}
+const arrPages = () => tgt === 'auto' ? PG() : [{tiles: cfg.tiles}];
+// Anzeige von (fp, fi) nach Seite tp an Stelle ti. Ist die Zielseite voll, rückt ihre letzte Anzeige auf die nächste Seite.
+function moveTile(fp, fi, tp, ti) {
+  const P = arrPages(), au = tgt === 'auto';
+  if (!P[fp] || !P[fp].tiles[fi]) return;
+  const t = P[fp].tiles.splice(fi, 1)[0];
+  if (au && tp >= P.length) { P.push({tiles: [], layout: 'raster'}); tp = P.length - 1; }
+  if (fp === tp && ti > fi) ti--;
+  const L = P[tp].tiles;
+  ti = Math.max(0, Math.min(ti, L.length));
+  if (au && L.length >= 4 && ti > 3) ti = 3;
+  L.splice(ti, 0, t);
+  if (au) for (let k = tp; k < P.length; k++) if (P[k].tiles.length > 4) { const o = P[k].tiles.pop(); if (k + 1 >= P.length) P.push({tiles: [], layout: 'raster'}); P[k + 1].tiles.unshift(o); }
+  holdPg = -1; if (au) prunePages(); saveCfg(); renderGauges();
+}
+function movePage(from, to) {
+  const P = PG(); if (!P[from]) return;
+  const x = P.splice(from, 1)[0]; P.splice(Math.max(0, Math.min(to, P.length)), 0, x);
+  holdPg = -1; saveCfg(); renderGauges();
+}
+function arrangeSheet(keepScroll) {
+  const au = tgt === 'auto', P = arrPages(), sc = $('#sheet .sheet-in').scrollTop;
+  const sty = Object.fromEntries(STYLES);
+  let h = '<p>' + (au ? 'Halte den Griff ⠿ und zieh eine Anzeige oder eine ganze Seite an ihren Platz. Oder tippe rechts auf „Seite“ bzw. „Platz“ und wähle das Ziel direkt. Ist eine Seite voll, rückt ihre letzte Anzeige auf die nächste.' : 'Halte den Griff ⠿ und zieh eine Anzeige an ihren Platz.') + '</p><div class="arr" id="arr">';
+  P.forEach((pg, pi) => {
+    if (au) {
+      h += `<div class="arr-pg" data-pg="${pi}"><span class="hd" data-drag="p">⠿</span><div class="n">Seite ${pi + 1}<small>${pg.tiles.length} von 4${pg.layout === 'fokus' ? ' · Fokus' : ''}</small></div><button class="chip" data-arr="p" data-pg="${pi}">Platz ${pi + 1} ›</button></div>`;
+      if (arrOpen && arrOpen.k === 'p' && arrOpen.pg === pi) h += '<div class="arr-ch"><span>Seite an Platz</span>' + P.map((_, k) => `<button class="chip ${k === pi ? 'on' : ''}" data-arrpos="${k}">${k + 1}</button>`).join('') + '</div>';
+    }
+    pg.tiles.forEach((t, i) => {
+      const c = catById[t.id] || {n: t.id};
+      h += `<div class="arr-it" data-pg="${pi}" data-i="${i}"><span class="hd" data-drag="i">⠿</span><div class="n">${esc(c.n)}<small>${sty[t.s] || 'Bogen'}</small></div>${au ? `<button class="chip" data-arr="i" data-pg="${pi}" data-i="${i}">Seite ${pi + 1} ›</button>` : ''}</div>`;
+      if (arrOpen && arrOpen.k === 'i' && arrOpen.pg === pi && arrOpen.i === i) h += '<div class="arr-ch"><span>Auf Seite</span>' + P.map((_, k) => `<button class="chip ${k === pi ? 'on' : ''}" data-arrto="${k}">${k + 1}</button>`).join('') + `<button class="chip" data-arrto="${P.length}">Neue</button></div>`;
+    });
+  });
+  h += '<div class="arr-end"></div></div><div class="arr-line" id="arrLine" hidden></div>';
+  openSheet('Anordnen', h);
+  if (keepScroll) $('#sheet .sheet-in').scrollTop = sc;
+}
+// Ziehen mit dem Finger: der Griff fängt die Berührung, eine Linie zeigt die Einfügestelle
+(() => {
+  let d = null, raf = 0;
+  const body = $('#sheetBody'), box = () => $('#sheet .sheet-in');
+  const target = y => {
+    // Zeilen, vor denen eingefügt werden kann
+    const rows = [...body.querySelectorAll(d.kind === 'p' ? '.arr-pg, .arr-end' : '.arr-it, .arr-pg, .arr-end')].filter(r => r !== d.row);
+    for (const r of rows) { const b = r.getBoundingClientRect(); if (y < b.top + b.height / 2) return r; }
+    return rows[rows.length - 1];
+  };
+  const place = y => {
+    d.over = target(y);
+    const line = $('#arrLine'), b = d.over.getBoundingClientRect(), bb = body.getBoundingClientRect();
+    line.hidden = false; line.style.top = (b.top - bb.top - 1) + 'px';
+  };
+  const step = () => {
+    if (!d) return;
+    const sb = box().getBoundingClientRect();
+    if (d.y < sb.top + 70) box().scrollTop -= 9; else if (d.y > sb.bottom - 70) box().scrollTop += 9;
+    place(d.y); raf = requestAnimationFrame(step);
+  };
+  body.addEventListener('pointerdown', e => {
+    const hd = e.target.closest('[data-drag]'); if (!hd) return;
+    e.preventDefault();
+    const row = hd.parentElement;
+    d = {kind: hd.dataset.drag, row, y: e.clientY, y0: e.clientY, over: null};
+    row.classList.add('drag'); hd.setPointerCapture(e.pointerId);
+    raf = requestAnimationFrame(step);
+  });
+  body.addEventListener('pointermove', e => { if (!d) return; d.y = e.clientY; d.row.style.transform = 'translateY(' + (d.y - d.y0) + 'px)'; });
+  const end = e => {
+    if (!d) return;
+    cancelAnimationFrame(raf);
+    const {kind, row, over} = d, moved = Math.abs(d.y - d.y0) > 8; d = null;
+    row.classList.remove('drag'); row.style.transform = ''; const line = $('#arrLine'); if (line) line.hidden = true;
+    if (!moved || !over || e.type === 'pointercancel') return;
+    const P = arrPages(), fp = +row.dataset.pg;
+    if (kind === 'p') { let to = over.classList.contains('arr-end') ? P.length : +over.dataset.pg; if (to > fp) to--; if (to !== fp) movePage(fp, to); }
+    else {
+      const fi = +row.dataset.i; let tp, ti;
+      if (over.classList.contains('arr-it')) { tp = +over.dataset.pg; ti = +over.dataset.i; }
+      else if (over.classList.contains('arr-pg')) { tp = +over.dataset.pg - 1; if (tp < 0) { tp = 0; ti = 0; } else ti = P[tp].tiles.length; }
+      else { tp = P.length - 1; ti = P[tp].tiles.length; }
+      if (!(tp === fp && (ti === fi || ti === fi + 1))) moveTile(fp, fi, tp, ti);
+    }
+    arrOpen = null; arrangeSheet(true);
+  };
+  body.addEventListener('pointerup', end); body.addEventListener('pointercancel', end);
+})();
 function pageSheet(pi) {
   curPg = pi; holdPg = pi;
   const pg = PG()[pi]; if (!pg) return;
@@ -390,6 +480,7 @@ function editTiles() {
 }
 $('#liveFoot').addEventListener('click', e => {
   if (e.target.id === 'editTiles') return editTiles();
+  if (e.target.id === 'arrange') { arrOpen = null; return arrangeSheet(); }
   if (e.target.id === 'newPage') { PG().push({tiles: [], layout: 'raster'}); curPg = holdPg = PG().length - 1; renderGauges(); editTiles(); }
 });
 
@@ -442,6 +533,9 @@ $('#sheet').addEventListener('click', e => {
     }
     holdPg = -1; saveCfg(); renderGauges(); closeSheet();
   }
+  if (d.arr) { const o = {k: d.arr, pg: +d.pg, i: d.i === undefined ? -1 : +d.i}; arrOpen = arrOpen && arrOpen.k === o.k && arrOpen.pg === o.pg && arrOpen.i === o.i ? null : o; return arrangeSheet(true); }
+  if (d.arrto !== undefined && arrOpen) { const o = arrOpen, to = +d.arrto; arrOpen = null; if (to !== o.pg) moveTile(o.pg, o.i, to, 99); return arrangeSheet(true); }
+  if (d.arrpos !== undefined && arrOpen) { const o = arrOpen; arrOpen = null; if (+d.arrpos !== o.pg) movePage(o.pg, +d.arrpos); return arrangeSheet(true); }
   if (d.pl) { PG()[curPg].layout = d.pl; saveCfg(); renderGauges(); pageSheet(curPg); }
   if (d.act === 'pgPick') editTiles();
   if (d.pm !== undefined) {
@@ -1010,6 +1104,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. ' + (U ? 'Neue Versionen findet MotorWerk bei jedem Öffnen selbst.' : 'Neue Versionen kommen über Google Play.')}
 ];
 const NEWS = [
+  {v: '2.2', art: 'car', t: 'Anordnen per Ziehen', p: 'Unter Live gibt es jetzt „Anordnen“: eine Liste aller Seiten und Anzeigen. Halte den Griff und zieh eine Anzeige oder eine ganze Seite an ihren Platz – oder tippe auf „Seite“ bzw. „Platz“ und wähle das Ziel direkt, zum Beispiel Seite 5 an Platz 1.'},
   {v: '2.1', art: 'gauges', t: 'Einstellungen aufgeräumt', p: 'Die Einstellungen sind jetzt in Bereiche gegliedert: Verbindung, Android Auto, Schalten & Messen, Aussehen, Fahrten & Warnungen, Berechtigungen, Updates, Info & Hilfe. Unter „Updates“ kommst du direkt zu MotorWerk im Play Store.'},
   {v: '2.1', art: 'gauges', t: 'Farbe nach Wert – auch im Auto', p: 'Temperaturen laufen jetzt von Blau (kalt) über Grün nach Rot (heiß), Drehzahl, Last und Ladedruck von Grün über Gelb nach Rot. Am Handy und in Android Auto gleich. Pro Anzeige änderbar: Anzeige antippen, „Farbe“.'},
   {v: '2.1', art: 'car', t: 'Seiten nach Maß', p: 'Jede Seite im Auto stellst du jetzt selbst zusammen: eine bis vier Anzeigen, eigene Aufteilung. Anzeigen lassen sich seitenweise vor- und zurückschieben, ganze Seiten tauschen den Platz, und dieselbe Anzeige darf auf mehreren Seiten stehen. Live › Android Auto.'},
