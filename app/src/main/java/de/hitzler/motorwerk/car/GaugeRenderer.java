@@ -31,9 +31,7 @@ public final class GaugeRenderer {
     private final RectF oval = new RectF();
 
     public static int pages(JSONObject cfg) {
-        int n = Prefs.autoTiles(cfg).size();
-        int per = Prefs.autoPerPage(cfg);
-        return Math.max(1, (n + per - 1) / per);
+        return Math.max(1, Prefs.autoPages(cfg).size());
     }
 
     private static int accent(JSONObject cfg, boolean night) {
@@ -78,13 +76,12 @@ public final class GaugeRenderer {
             band(c, left, top, right - 176 * dp, dp, acc, Prefs.shiftRpm(cfg), Prefs.shiftOn(cfg));
             top += 30 * dp;
         }
-        List<Prefs.Tile> tiles = Prefs.autoTiles(cfg);
-        if (tiles.isEmpty()) {
+        List<Prefs.Page> pgs = Prefs.autoPages(cfg);
+        if (pgs.isEmpty()) {
             center(c, "Keine Anzeigen gewählt", "In MotorWerk am Handy unter Live › Android Auto", left, top, right, bottom, dp);
             return;
         }
-        int per = Prefs.autoPerPage(cfg);
-        int pages = pages(cfg);
+        int pages = pgs.size();
         if (pages > 1) {
             // Seitenpunkte unten mittig – oben rechts liegt die Aktionsleiste von Android Auto
             float px = (left + right) / 2 - (pages - 1) * 7 * dp;
@@ -99,10 +96,11 @@ public final class GaugeRenderer {
             p.setStyle(Paint.Style.FILL); p.setTypeface(reg); p.setTextSize(12 * dp); p.setTextAlign(Paint.Align.LEFT); p.setColor(MU);
             c.drawText("Demo", left + 2 * dp, a.bottom - pad - 1 * dp, p);
         }
-        int first = (page % pages) * per;
-        int n = Math.min(per, tiles.size() - first);
+        Prefs.Page pg = pgs.get(page % pages);
+        List<Prefs.Tile> tiles = pg.tiles;
+        int first = 0, n = tiles.size();
         float aw = right - left, ah = bottom - top;
-        if ("fokus".equals(Prefs.autoLayout(cfg)) && n >= 2 && aw > ah) {
+        if ("fokus".equals(pg.layout) && n >= 2 && aw > ah) {
             // Eine große Anzeige links, die übrigen rechts untereinander
             float bw = aw * (n == 2 ? 0.62f : 0.58f);
             tile(c, tiles.get(first), left, top, bw, ah, dp, acc);

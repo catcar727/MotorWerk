@@ -338,3 +338,6 @@ input[type=range]{width:100%;margin:14px 0 6px;accent-color:#fff;height:28px}
 .g .blk.on{fill:var(--c,var(--acc))}
 .g.warn .blk.on{fill:var(--red)}
 .night .g .sl.on,.night .g .blk.on,.night .g .seg.on{filter:brightness(.75)}
+
+button.pg-t{display:flex;justify-content:space-between;align-items:baseline;width:100%;background:none;border-left:0;border-right:0;border-bottom:0;font-family:inherit;text-align:left;cursor:pointer}
+button.pg-t span{font-weight:400;letter-spacing:0;text-transform:none;color:var(--mu);font-size:12px}

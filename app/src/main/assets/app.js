@@ -31,15 +31,32 @@ const NIGHTS = ['#c8442f', '#b9772a', '#5c8f66', '#4f7fa8', '#8a8a8a'];
 function normCfg() {
   let neu = false;
   if (!cfg.auto) { cfg.auto = {tiles: JSON.parse(JSON.stringify(cfg.tiles || [])), perPage: Math.min(4, cfg.perPage || 4), layout: 'raster', band: false, standPage: 0, drivePage: 0}; neu = true; }
+  if (!cfg.auto.pages) {
+    // ältere Einstellungen: eine Liste und „pro Seite“ – daraus werden einmalig feste Seiten
+    const all = cfg.auto.tiles || [], per = Math.max(1, Math.min(4, cfg.auto.perPage || 4));
+    cfg.auto.pages = [];
+    for (let i = 0; i < all.length; i += per) cfg.auto.pages.push({tiles: all.slice(i, i + per), layout: cfg.auto.layout || 'raster'});
+    delete cfg.auto.tiles; delete cfg.auto.perPage; delete cfg.auto.layout; neu = true;
+  }
   if (!cfg.shift) cfg.shift = {on: false, rpm: 3000};
   if (!cfg.nightAccent) cfg.nightAccent = NIGHTS[0];
   if (!cfg.night) cfg.night = 'auto';
   return neu;
 }
 let tgt = 'phone';
-const TL = () => tgt === 'auto' ? cfg.auto.tiles : cfg.tiles;
-const setTL = l => { if (tgt === 'auto') cfg.auto.tiles = l; else cfg.tiles = l; };
-const autoPages = () => Math.max(1, Math.ceil(cfg.auto.tiles.length / cfg.auto.perPage));
+// Android Auto: frei zusammengestellte Seiten mit je 1 bis 4 Anzeigen. curPg = Seite, die gerade bearbeitet wird.
+let curPg = 0, holdPg = -1;
+const PG = () => cfg.auto.pages;
+const TL = () => tgt === 'auto' ? (PG()[curPg] || (PG()[curPg] = {tiles: [], layout: 'raster'})).tiles : cfg.tiles;
+const setTL = l => { if (tgt === 'auto') PG()[curPg].tiles = l; else cfg.tiles = l; };
+const autoPages = () => Math.max(1, PG().filter(x => x.tiles.length).length);
+// leere Seiten verschwinden, außer der, die gerade gefüllt wird
+function prunePages() {
+  const keep = PG()[holdPg];
+  cfg.auto.pages = PG().filter(x => x.tiles.length || x === keep);
+  holdPg = keep ? PG().indexOf(keep) : -1;
+  const n = autoPages(); cfg.auto.standPage = Math.min(cfg.auto.standPage || 0, n); cfg.auto.drivePage = Math.min(cfg.auto.drivePage || 0, n);
+}
 const nightOn = () => { const h = new Date().getHours(); return cfg.night === 'an' || (cfg.night === 'auto' && (h >= 20 || h < 6)); };
 function applyColors() { const n = nightOn(), r = document.documentElement; r.style.setProperty('--acc', n ? cfg.nightAccent : cfg.accent); r.classList.toggle('night', n); }
 const COLORS = ['#e8b04b', '#e5674f', '#e58a4f', '#d9d04e', '#7cc08a', '#4fc3b0', '#5aa9e6', '#7d8cf0', '#b584e8', '#e87fb4', '#ffffff'];
@@ -259,15 +276,21 @@ function gaugeSvg(t, i) {
   return `<div class="g na" data-i="${i}" data-id="${t.id}" data-s="${t.s}" data-m="${m}"><svg viewBox="0 0 100 100">${inner}</svg></div>`;
 }
 function renderGauges() {
-  const au = tgt === 'auto', L = TL(), per = cfg.auto.perPage;
+  const au = tgt === 'auto';
   $('#liveTabs').innerHTML = `<button class="chip ${au ? '' : 'on'}" data-tgt="phone">Handy</button><button class="chip ${au ? 'on' : ''}" data-tgt="auto">Android Auto</button>`;
-  let h = '';
-  L.forEach((t, i) => { if (au && i % per === 0) h += `<div class="pg-t">Seite ${i / per + 1}${cfg.auto.layout === 'fokus' && per > 1 ? ' · erste Anzeige groß' : ''}</div>`; h += gaugeSvg(t, i); });
+  let h = '', f = '';
+  if (au) {
+    prunePages();
+    PG().forEach((pg, pi) => {
+      h += `<button class="pg-t" data-pg="${pi}">Seite ${pi + 1}<span>${pg.tiles.length} von 4${pg.layout === 'fokus' && pg.tiles.length > 1 ? ' · Fokus' : ''} · bearbeiten ›</span></button>`;
+      h += pg.tiles.map((t, i) => gaugeSvg(t, i).replace('<div class="g na"', `<div data-pg="${pi}" class="g na"`)).join('') || '<div class="empty" style="grid-column:1/-1">Noch leer. Tippe oben auf „bearbeiten“.</div>';
+    });
+    f = '<button class="btn" id="newPage">Neue Seite</button><div class="au-set"><p class="hint">So sieht das Auto die Anzeigen, Seite für Seite, mit höchstens vier Anzeigen je Seite. Tippe auf eine Seite, um ihre Anzeigen zu wählen, die Aufteilung zu ändern oder die Seite zu verschieben. Tippe auf eine Anzeige, um Stil und Farbe zu ändern oder sie auf eine andere Seite zu schieben. Dieselbe Anzeige darf auf mehreren Seiten stehen.</p></div>';
+  } else {
+    h = cfg.tiles.map(gaugeSvg).join('');
+    f = '<button class="btn" id="editTiles">Anzeigen bearbeiten</button>';
+  }
   $('#gauges').innerHTML = h || '<div class="empty" style="grid-column:1/-1">Noch keine Anzeigen gewählt.</div>';
-  let f = '<button class="btn" id="editTiles">Anzeigen bearbeiten</button>';
-  if (au) f += '<div class="au-set"><div class="fb-l">Anzeigen pro Seite im Auto</div><div class="chips">' + [1, 2, 3, 4].map(n => `<button class="chip ${per === n ? 'on' : ''}" data-app="${n}">${n}</button>`).join('') + '</div>' +
-    '<div class="fb-l">Aufteilung</div><div class="chips">' + [['raster', 'Gleich groß'], ['fokus', 'Fokus']].map(l => `<button class="chip ${cfg.auto.layout === l[0] ? 'on' : ''}" data-alay="${l[0]}">${l[1]}</button>`).join('') + '</div>' +
-    '<p class="hint">So sieht das Auto die Anzeigen, Seite für Seite. Bei „Fokus“ wird die erste Anzeige jeder Seite groß, die übrigen stehen rechts daneben. Leuchtband, Seitenwechsel und Nachtfarbe findest du in den Einstellungen.</p></div>';
   $('#liveFoot').innerHTML = f;
   const b = $('#band'); b.innerHTML = '<span class="arr"></span>' + '<i></i>'.repeat(16);
   updateGauges();
@@ -321,7 +344,9 @@ function updateGauges() {
   updateBand();
 }
 $('#gauges').addEventListener('click', e => {
+  const pt = e.target.closest('.pg-t'); if (pt) return pageSheet(+pt.dataset.pg);
   const g = e.target.closest('.g'); if (!g) return;
+  if (g.dataset.pg !== undefined) { curPg = +g.dataset.pg; holdPg = -1; }
   tileSheet(+g.dataset.i);
 });
 $('#liveTabs').addEventListener('click', e => { const b = e.target.closest('[data-tgt]'); if (b) { tgt = b.dataset.tgt; renderGauges(); } });
@@ -340,30 +365,37 @@ function tileSheet(i) {
   const tc = ['akzent', 'temp', 'ampel'].includes(t.c) ? t.c : 'auto';
   h += '<div class="fb-l">Farbe</div><div class="chips">' + TONES.map(s => `<button class="chip ${tc === s[0] ? 'on' : ''}" data-tc="${s[0]}" data-i="${i}">${s[1]}</button>`).join('') + '</div>';
   h += '<div class="fb-l">Reihenfolge</div><div class="chips">' +
-    `<button class="chip" data-tm="-1" data-i="${i}">Nach vorn</button><button class="chip" data-tm="1" data-i="${i}">Nach hinten</button><button class="chip" data-tm="0" data-i="${i}">Entfernen</button></div>`;
+    `<button class="chip" data-tm="-1" data-i="${i}">Nach vorn</button><button class="chip" data-tm="1" data-i="${i}">Nach hinten</button><button class="chip" data-tm="0" data-i="${i}">Entfernen</button>${tgt === 'auto' ? `<button class="chip" data-tp="-1" data-i="${i}">Auf die Seite davor</button><button class="chip" data-tp="1" data-i="${i}">Auf die Seite danach</button><button class="chip" data-tp="neu" data-i="${i}">Auf eigene Seite</button>` : ''}</div>`;
   if (t.id[0] === 'X') h += '<div class="fb-l">Spitzenwerte</div><div class="chips"><button class="chip" data-act="peakReset">Jetzt zurücksetzen</button></div><p class="hint">Spitzenwerte gelten für die laufende Fahrt und beginnen mit jeder neuen Fahrt von vorn.</p>';
   if (t.id === 'ZH') h += '<div class="fb-l">Messungen</div><div class="chips"><button class="chip" data-act="sprShow">Letzte Zeiten ansehen</button></div>';
   h += `<p class="hint">Bereich der Anzeige: ${de(p.min, p.d)} bis ${de(p.max, p.d)} ${esc(p.u)}${p.hi != null ? ' · Warnung über ' + de(p.hi, p.d) : ''}${p.lo != null ? ' · Warnung unter ' + de(p.lo, p.d) : ''}</p>`;
   openSheet(p.n, h);
 }
+function pageSheet(pi) {
+  curPg = pi; holdPg = pi;
+  const pg = PG()[pi]; if (!pg) return;
+  let h = `<p>${pg.tiles.length ? pg.tiles.map(t => esc((catById[t.id] || {k: t.id}).k)).join(' · ') : 'Noch keine Anzeigen.'}</p>`;
+  h += '<div class="fb-l">Anzeigen</div><div class="chips"><button class="chip" data-act="pgPick">Anzeigen dieser Seite wählen</button></div>';
+  h += '<div class="fb-l">Aufteilung</div><div class="chips">' + [['raster', 'Gleich groß'], ['fokus', 'Fokus']].map(l => `<button class="chip ${pg.layout === l[0] ? 'on' : ''}" data-pl="${l[0]}">${l[1]}</button>`).join('') + '</div><p class="hint">Fokus: Die erste Anzeige der Seite wird groß, die übrigen stehen rechts daneben.</p>';
+  h += '<div class="fb-l">Reihenfolge der Seiten</div><div class="chips"><button class="chip" data-pm="-1">Seite nach vorn</button><button class="chip" data-pm="1">Seite nach hinten</button><button class="chip" data-pm="0">Seite löschen</button></div>';
+  openSheet('Seite ' + (pi + 1), h);
+}
 function editTiles() {
   const used = new Set(TL().map(t => t.id));
   const known = st.s === 2;
   const rows = cat.slice().sort((a, b) => (used.has(b.id) - used.has(a.id)) || ((b.sup === true) - (a.sup === true)));
-  let h = '<p>' + (tgt === 'auto' ? 'Diese Auswahl gilt nur für Android Auto.' : 'Diese Auswahl gilt für das Handy. Android Auto hat eine eigene Auswahl (oben umschalten).') + (known ? '' : ' Verbunden siehst du, welche Signale dein Auto liefert.') + '</p>';
+  let h = '<p>' + (tgt === 'auto' ? 'Was soll auf Seite ' + (curPg + 1) + ' im Auto stehen? Höchstens vier Anzeigen.' : 'Diese Auswahl gilt für das Handy. Android Auto hat eine eigene Auswahl (oben umschalten).') + (known ? '' : ' Verbunden siehst du, welche Signale dein Auto liefert.') + '</p>';
   h += rows.map(p => `<label class="set"><div class="l">${esc(p.n)}<small>${p.c ? 'berechnet' : 'Signal ' + p.id}${p.u ? ' · ' + esc(p.u) : ''}${known && p.sup === false ? ' · vom Auto nicht geliefert' : ''}</small></div><span class="sw"><input type="checkbox" data-tile="${p.id}" ${used.has(p.id) ? 'checked' : ''}><span></span></span></label>`).join('');
   openSheet('Anzeigen bearbeiten', h);
 }
 $('#liveFoot').addEventListener('click', e => {
   if (e.target.id === 'editTiles') return editTiles();
-  const d = e.target.dataset;
-  if (d.app) { cfg.auto.perPage = +d.app; cfg.auto.standPage = Math.min(cfg.auto.standPage, autoPages()); cfg.auto.drivePage = Math.min(cfg.auto.drivePage, autoPages()); saveCfg(); renderGauges(); }
-  if (d.alay) { cfg.auto.layout = d.alay; saveCfg(); renderGauges(); }
+  if (e.target.id === 'newPage') { PG().push({tiles: [], layout: 'raster'}); curPg = holdPg = PG().length - 1; renderGauges(); editTiles(); }
 });
 
 /* ---------- Sheet ---------- */
 function openSheet(t, html) { $('#sheetTitle').textContent = t; $('#sheetBody').innerHTML = html; $('#sheet').hidden = false; $('#sheet .sheet-in').scrollTop = 0; }
-function closeSheet() { $('#sheet').hidden = true; }
+function closeSheet() { $('#sheet').hidden = true; if (holdPg >= 0 && tgt === 'auto') { holdPg = -1; if (view === 'live') renderGauges(); saveCfg(); } }
 $('#sheetClose').addEventListener('click', closeSheet);
 $('#sheet').addEventListener('click', e => {
   if (e.target.id === 'sheet') return closeSheet();
@@ -384,8 +416,39 @@ $('#sheet').addEventListener('click', e => {
     const i = +d.i, m = +d.tm;
     const L = TL();
     if (m === 0) L.splice(i, 1);
-    else { const j = i + m; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; }
-    saveCfg(); renderGauges(); closeSheet();
+    else {
+      const j = i + m;
+      if (j >= 0 && j < L.length) [L[i], L[j]] = [L[j], L[i]];
+      else if (tgt === 'auto') {
+        // am Rand der Seite: weiter auf die Nachbarseite
+        const q = PG()[curPg + m];
+        if (!q) return toast(m < 0 ? 'Das ist schon die erste Anzeige' : 'Das ist schon die letzte Anzeige');
+        if (q.tiles.length >= 4) return toast('Seite ' + (curPg + m + 1) + ' ist voll');
+        const t = L.splice(i, 1)[0]; if (m < 0) q.tiles.push(t); else q.tiles.unshift(t);
+      } else return;
+    }
+    holdPg = -1; saveCfg(); renderGauges(); closeSheet();
+  }
+  if (d.tp !== undefined) {
+    // Anzeige auf eine andere Seite schieben
+    const i = +d.i, L = TL();
+    if (d.tp === 'neu') { if (L.length < 2) return toast('Die Anzeige steht schon allein auf ihrer Seite'); PG().splice(curPg + 1, 0, {tiles: [L.splice(i, 1)[0]], layout: 'raster'}); }
+    else {
+      const k = curPg + +d.tp;
+      if (k < 0) return toast('Das ist schon die erste Seite');
+      if (k >= PG().length) PG().push({tiles: [], layout: 'raster'});
+      if (PG()[k].tiles.length >= 4) return toast('Seite ' + (k + 1) + ' ist voll');
+      PG()[k].tiles.push(L.splice(i, 1)[0]);
+    }
+    holdPg = -1; saveCfg(); renderGauges(); closeSheet();
+  }
+  if (d.pl) { PG()[curPg].layout = d.pl; saveCfg(); renderGauges(); pageSheet(curPg); }
+  if (d.act === 'pgPick') editTiles();
+  if (d.pm !== undefined) {
+    const m = +d.pm, P = PG();
+    if (m === 0) P.splice(curPg, 1);
+    else { const j = curPg + m; if (j < 0 || j >= P.length) return toast(m < 0 ? 'Das ist schon die erste Seite' : 'Das ist schon die letzte Seite'); [P[curPg], P[j]] = [P[j], P[curPg]]; }
+    holdPg = -1; saveCfg(); renderGauges(); closeSheet();
   }
   if (d.act === 'clearYes') { N.command('clear'); closeSheet(); toast('Fehlerspeicher wird gelöscht'); setTimeout(renderCar, 1500); }
   if (d.act === 'mergeYes') {
@@ -412,6 +475,7 @@ $('#sheet').addEventListener('change', e => {
     return;
   }
   const id = e.target.dataset.tile; if (!id) return;
+  if (e.target.checked && tgt === 'auto' && TL().length >= 4) { e.target.checked = false; return toast('Höchstens vier Anzeigen pro Seite'); }
   if (e.target.checked) TL().push({id, s: id === 'ZH' || id[0] === 'X' ? 'zahl' : 'bogen'}); else setTL(TL().filter(t => t.id !== id));
   saveCfg(); renderGauges();
 });
@@ -813,7 +877,7 @@ function renderSettings() {
   h += row('Bildschirm anlassen', 'Solange die Live-Seite offen und der Adapter verbunden ist', sw('keepOn', ui.keepOn));
   h += '<div class="sec-t">Android Auto</div>';
   const pgs = autoPages(), pgChips = (k, cur) => '<div class="chips">' + [0, ...Array.from({length: pgs}, (_, i) => i + 1)].map(n => `<button class="chip ${cur === n ? 'on' : ''}" data-${k}="${n}">${n ? n : 'Aus'}</button>`).join('') + '</div>';
-  h += row('Anzeigen im Auto', cfg.auto.tiles.length + ' Anzeigen auf ' + pgs + (pgs === 1 ? ' Seite' : ' Seiten') + ' · ' + cfg.auto.perPage + ' pro Seite · ' + (cfg.auto.layout === 'fokus' ? 'Fokus' : 'gleich groß'), '<button class="btn" data-act="autoEdit">Einrichten</button>');
+  h += row('Anzeigen im Auto', PG().reduce((n, x) => n + x.tiles.length, 0) + ' Anzeigen auf ' + pgs + (pgs === 1 ? ' Seite' : ' Seiten') + ', jede Seite frei zusammengestellt', '<button class="btn" data-act="autoEdit">Einrichten</button>');
   h += row('Leuchtband zur Drehzahl', 'Lichtleiste oben im Autobild: füllt sich bis zur Schaltdrehzahl und blinkt darüber', sw('aBand', cfg.auto.band));
   h += '<div class="set col"><div class="l">Seite im Stand<small>Wechselt von selbst dorthin, sobald das Auto steht – zum Beispiel zu den Temperaturen</small></div>' + pgChips('sp', cfg.auto.standPage) + '</div>';
   h += '<div class="set col"><div class="l">Seite bei Fahrt<small>Wechselt beim Losfahren dorthin – zum Beispiel zu Tempo und Drehzahl</small></div>' + pgChips('dp', cfg.auto.drivePage) + '</div>';
@@ -919,6 +983,7 @@ const INTRO = [
 ];
 const NEWS = [
   {v: '2.1', art: 'gauges', t: 'Farbe nach Wert – auch im Auto', p: 'Temperaturen laufen jetzt von Blau (kalt) über Grün nach Rot (heiß), Drehzahl, Last und Ladedruck von Grün über Gelb nach Rot. Am Handy und in Android Auto gleich. Pro Anzeige änderbar: Anzeige antippen, „Farbe“.'},
+  {v: '2.1', art: 'car', t: 'Seiten nach Maß', p: 'Jede Seite im Auto stellst du jetzt selbst zusammen: eine bis vier Anzeigen, eigene Aufteilung. Anzeigen lassen sich seitenweise vor- und zurückschieben, ganze Seiten tauschen den Platz, und dieselbe Anzeige darf auf mehreren Seiten stehen. Live › Android Auto.'},
   {v: '2.1', art: 'car', t: 'Drei neue Stile', p: 'Halbkreis, Säule (wie ein Thermometer) und Blöcke. Damit sind es elf Stile – für jede Anzeige einzeln wählbar.'},
   {v: '2.0', art: 'car', t: 'Android Auto: groß und nach deinem Geschmack', p: 'Im Auto stehen jetzt höchstens vier Anzeigen auf einer Seite – oder drei, zwei, eine einzige. Android Auto hat eine eigene Auswahl: Live › Android Auto. Mit „Fokus“ wird die erste Anzeige jeder Seite groß.'},
   {v: '2.0', art: 'gauges', t: 'Vier neue Stile', p: 'Tacho mit Skala und rotem Bereich, Segment, Ring und Verlauf – die Kurve der letzten 90 Sekunden. Tippe eine Anzeige an und wähle den Stil.'},

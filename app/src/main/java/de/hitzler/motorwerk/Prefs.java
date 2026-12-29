@@ -40,11 +40,46 @@ public final class Prefs {
 
     public static List<Tile> tiles(JSONObject cfg) { return tiles(cfg.optJSONArray("tiles")); }
 
-    /** Eigene Auswahl für Android Auto; fehlt sie, gilt die Auswahl vom Handy. */
-    public static List<Tile> autoTiles(JSONObject cfg) {
+    /** Eine Seite im Autobild: 1 bis 4 Anzeigen und ihre Aufteilung ("raster" oder "fokus"). */
+    public static class Page { public List<Tile> tiles = new ArrayList<>(); public String layout = "raster"; }
+
+    /**
+     * Die Seiten für Android Auto. Neu: frei zusammengestellt in auto.pages. Ältere Einstellungen kennen nur
+     * eine Liste und „Anzeigen pro Seite“ – daraus werden die Seiten der Reihe nach gefüllt.
+     */
+    public static List<Page> autoPages(JSONObject cfg) {
+        List<Page> out = new ArrayList<>();
         JSONObject a = cfg.optJSONObject("auto");
+        JSONArray pg = a == null ? null : a.optJSONArray("pages");
+        if (pg != null) {
+            for (int i = 0; i < pg.length(); i++) {
+                JSONObject o = pg.optJSONObject(i);
+                if (o == null) continue;
+                Page p = new Page();
+                List<Tile> t = tiles(o.optJSONArray("tiles"));
+                p.tiles = t.size() > 4 ? new ArrayList<>(t.subList(0, 4)) : t;
+                p.layout = o.optString("layout", "raster");
+                if (!p.tiles.isEmpty()) out.add(p);
+            }
+            return out;
+        }
         JSONArray t = a == null ? null : a.optJSONArray("tiles");
-        return t == null ? tiles(cfg) : tiles(t);
+        List<Tile> all = t == null ? tiles(cfg) : tiles(t);
+        int per = autoPerPage(cfg);
+        for (int i = 0; i < all.size(); i += per) {
+            Page p = new Page();
+            p.tiles = new ArrayList<>(all.subList(i, Math.min(all.size(), i + per)));
+            p.layout = autoLayout(cfg);
+            out.add(p);
+        }
+        return out;
+    }
+
+    /** Alle Anzeigen aller Auto-Seiten (für die Abfrage der Signale). */
+    public static List<Tile> autoTiles(JSONObject cfg) {
+        List<Tile> all = new ArrayList<>();
+        for (Page p : autoPages(cfg)) all.addAll(p.tiles);
+        return all;
     }
 
     /** Anzeigen pro Seite im Auto: 1 bis 4. */
