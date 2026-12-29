@@ -321,3 +321,20 @@ input[type=range]{width:100%;margin:14px 0 6px;accent-color:#fff;height:28px}
 .band.up .arr::before,.band.down .arr::before{content:"";position:absolute;left:5px;top:5px;width:9px;height:9px;border-left:2.4px solid var(--red);border-top:2.4px solid var(--red);transform:rotate(45deg)}
 .band.down .arr::before{border-color:var(--acc);transform:rotate(225deg);top:1px}
 .night .g text{fill:#b4b4b4}.night .g .unit{fill:#626262}.night .g .lab,.night .g .num{fill:#8c8c8c}
+
+/* 2.1: Farbe nach Wert, neue Stile */
+.g{--cur:var(--acc)}
+.g .ndl,.g .spark{stroke:var(--cur)}
+.g .sl{fill:none;stroke:transparent}
+.g .sl.on{stroke:var(--c)}
+.g .tick.on{stroke:var(--c,var(--tx2))}
+.g .seg.on{stroke:var(--c,var(--acc))}
+.g .seg.hot.on{stroke:var(--red)}
+.g.warn .sl.on:not(.fix),.g.warn .ndl,.g.warn .spark{stroke:var(--red)}
+.g .cur{fill:var(--cur)}
+.g.na .cur{fill:var(--line2)}
+.g .mk{stroke:var(--tx);stroke-width:1;stroke-linecap:round;transform-origin:50px 62px;transition:transform .28s linear}
+.g .blk{fill:var(--line)}
+.g .blk.on{fill:var(--c,var(--acc))}
+.g.warn .blk.on{fill:var(--red)}
+.night .g .sl.on,.night .g .blk.on,.night .g .seg.on{filter:brightness(.75)}

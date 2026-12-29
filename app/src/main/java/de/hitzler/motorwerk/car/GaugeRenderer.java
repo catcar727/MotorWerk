@@ -51,6 +51,7 @@ public final class GaugeRenderer {
         // Nachts gedämpft: kein reines Weiß, eigene Akzentfarbe
         TX = night ? 0xffb4b4b4 : Color.WHITE; TX2 = night ? 0xff8c8c8c : 0xffc9c9c9; MU = night ? 0xff626262 : 0xff7d7d7d;
         LINE = night ? 0xff262626 : 0xff2c2c2c; DIM = night ? 0xff181818 : 0xff1c1c1c;
+        nightNow = night;
         c.drawColor(BG);
         Rect a = area == null || area.width() < 50 || area.height() < 50 ? new Rect(0, 0, w, h) : area;
         float pad = 6 * dp;
@@ -197,13 +198,101 @@ public final class GaugeRenderer {
     private float ax(float cx, float r, double deg) { return cx + (float) Math.cos(Math.toRadians(deg)) * r; }
     private float ay(float cy, float r, double deg) { return cy + (float) Math.sin(Math.toRadians(deg)) * r; }
 
+    // ---------------------------------------------------------------- Farben
+    private static final int[] TEMP = {0xff4a90e2, 0xff45b8d8, 0xff6cc38a, 0xffe8c24b, 0xffe5674f};
+    private static final int[] AMPEL = {0xff6cc38a, 0xff6cc38a, 0xffe8c24b, 0xffe5674f};
+    private boolean nightNow;
+
+    /** Farbmodus einer Anzeige: "akzent" (eine Farbe), "temp" (kalt blau bis heiß rot), "ampel" (grün, gelb, rot). */
+    public static String mode(Prefs.Tile t, Pid pid) {
+        String c = t.color == null ? "auto" : t.color;
+        if (c.equals("akzent") || c.equals("temp") || c.equals("ampel")) return c;
+        if ("°C".equals(pid.unit)) return "temp";
+        switch (pid.id) { case "0C": case "04": case "11": case "LD": case "KV": case "KH": case "5E": case "XR": case "XL": return "ampel"; }
+        return "akzent";
+    }
+
+    /** Anteil der Skala, ab dem Rot beginnt: die Warnschwelle, sonst 88 %. */
+    static double hot(Pid pid) {
+        if (!Double.isNaN(pid.warnHi) && pid.warnHi < pid.max && pid.warnHi > pid.min) return (pid.warnHi - pid.min) / (pid.max - pid.min);
+        return 0.88;
+    }
+
+    /** Farbe an der Stelle f (0..1) der Skala. */
+    public static int tone(String mode, Pid pid, double f, int acc) {
+        if (mode.equals("akzent")) return acc;
+        double h = hot(pid);
+        double[] at = mode.equals("temp") ? new double[]{0, h * 0.5, h * 0.78, h * 0.92, h} : new double[]{0, h * 0.62, h * 0.85, h};
+        int[] col = mode.equals("temp") ? TEMP : AMPEL;
+        if (f >= h) return col[col.length - 1];
+        for (int i = 1; i < at.length; i++) {
+            if (f <= at[i]) {
+                double q = at[i] > at[i - 1] ? (f - at[i - 1]) / (at[i] - at[i - 1]) : 0;
+                return mix(col[i - 1], col[i], Math.max(0, q));
+            }
+        }
+        return col[col.length - 1];
+    }
+
+    static int mix(int a, int b, double q) {
+        int r = (int) Math.round(((a >> 16) & 255) + (((b >> 16) & 255) - ((a >> 16) & 255)) * q);
+        int g = (int) Math.round(((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * q);
+        int bl = (int) Math.round((a & 255) + ((b & 255) - (a & 255)) * q);
+        return 0xff000000 | (r << 16) | (g << 8) | bl;
+    }
+
+    private int nt(int c) { return nightNow ? mix(0xff000000, c, 0.72) : c; }
+
+    /** Farbiger Bogen von 0 bis frac, in kleinen Stücken, jedes in der Farbe seiner Stelle. */
+    private void arcTone(Canvas c, float cx, float cy, float rad, float sw, float start, float sweep, double frac, String mode, Pid pid, int acc, boolean round) {
+        int n = Math.max(12, Math.round(sweep / 5f));
+        oval.set(cx - rad, cy - rad, cx + rad, cy + rad);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(sw);
+        for (int k = 0; k < n; k++) {
+            double f0 = (double) k / n, f1 = Math.min(frac, (double) (k + 1) / n);
+            if (f1 <= f0) break;
+            p.setColor(nt(tone(mode, pid, (f0 + f1) / 2, acc)));
+            c.drawArc(oval, start + sweep * (float) f0 - 0.3f, sweep * (float) (f1 - f0) + 0.6f, false, p);
+        }
+        if (round && frac > 0.004) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(nt(tone(mode, pid, 0, acc)));
+            c.drawCircle(ax(cx, rad, start), ay(cy, rad, start), sw / 2, p);
+            p.setColor(nt(tone(mode, pid, frac, acc)));
+            c.drawCircle(ax(cx, rad, start + sweep * frac), ay(cy, rad, start + sweep * frac), sw / 2, p);
+        }
+        p.setStrokeCap(Paint.Cap.ROUND);
+    }
+
+    /** Farbiger gerader Balken von (x0,y0) nach (x1,y1), gefüllt bis frac. */
+    private void barTone(Canvas c, float x0, float y0, float x1, float y1, float sw, double frac, String mode, Pid pid, int acc) {
+        int n = 40;
+        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(sw);
+        for (int k = 0; k < n; k++) {
+            double f0 = (double) k / n, f1 = Math.min(frac, (double) (k + 1) / n);
+            if (f1 <= f0) break;
+            p.setColor(nt(tone(mode, pid, (f0 + f1) / 2, acc)));
+            c.drawLine(x0 + (x1 - x0) * (float) f0, y0 + (y1 - y0) * (float) f0, x0 + (x1 - x0) * (float) f1, y0 + (y1 - y0) * (float) f1, p);
+        }
+        if (frac > 0.004) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(nt(tone(mode, pid, 0, acc))); c.drawCircle(x0, y0, sw / 2, p);
+            p.setColor(nt(tone(mode, pid, frac, acc))); c.drawCircle(x0 + (x1 - x0) * (float) frac, y0 + (y1 - y0) * (float) frac, sw / 2, p);
+        }
+        p.setStrokeCap(Paint.Cap.ROUND);
+    }
+
+    private static String num(double v) { return Math.abs(v - Math.round(v)) < 1e-6 ? String.valueOf(Math.round(v)) : String.format(Locale.GERMANY, "%.1f", v); }
+
     private void tile(Canvas c, Prefs.Tile t, float x, float y, float w, float h, float dp, int acc) {
         Pid pid = Pids.get(t.id);
         double v = Hub.get(t.id, Hub.fresh(t.id));
         boolean has = !Double.isNaN(v);
         double frac = has ? Math.max(0, Math.min(1, (v - pid.min) / (pid.max - pid.min))) : 0;
         boolean warn = has && ((!Double.isNaN(pid.warnHi) && v > pid.warnHi) || (!Double.isNaN(pid.warnLo) && v < pid.warnLo));
-        int col = warn ? RED : acc;
+        String mode = mode(t, pid);
+        boolean tn = !mode.equals("akzent");
+        int col = warn ? RED : nt(tone(mode, pid, frac, acc));
         int vcol = warn ? RED : has ? TX : MU;
         String val = fmt(pid, v);
         float cx = x + w / 2, cy = y + h / 2;
@@ -213,7 +302,7 @@ public final class GaugeRenderer {
         p.setStrokeCap(Paint.Cap.ROUND);
         switch (t.style) {
             case "tacho": {
-                // Klassisches Rundinstrument: Skala mit Zahlen, roter Bereich, Zeiger, Wert unten
+                // Klassisches Rundinstrument: Skala mit Zahlen, farbiges Band, Zeiger, Wert unten
                 float rad = s * 0.47f, gy = cy + s * 0.02f;
                 boolean k = pid.max >= 2000;
                 double div = k ? 1000 : 1;
@@ -223,7 +312,9 @@ public final class GaugeRenderer {
                 oval.set(cx - rad, gy - rad, cx + rad, gy + rad);
                 p.setStrokeWidth(1.6f * dp); p.setColor(LINE);
                 c.drawArc(oval, START, SWEEP, false, p);
-                if (!Double.isNaN(pid.warnHi) && pid.warnHi < pid.max) {
+                if (tn) {
+                    arcTone(c, cx, gy, rad - s * 0.022f, s * 0.032f, START, SWEEP, 1, mode, pid, acc, false);
+                } else if (!Double.isNaN(pid.warnHi) && pid.warnHi < pid.max) {
                     float f0 = (float) ((pid.warnHi - pid.min) / (pid.max - pid.min));
                     float rr = rad - s * 0.022f;
                     oval.set(cx - rr, gy - rr, cx + rr, gy + rr);
@@ -239,19 +330,17 @@ public final class GaugeRenderer {
                     p.setStyle(Paint.Style.STROKE);
                     p.setStrokeWidth((major ? 2.4f : 1.4f) * dp);
                     p.setColor(major ? TX2 : MU);
-                    float r2 = rad - (major ? s * 0.07f : s * 0.04f);
-                    c.drawLine(ax(cx, rad, deg), ay(gy, rad, deg), ax(cx, r2, deg), ay(gy, r2, deg), p);
+                    float r1 = rad - s * 0.045f, r2 = rad - (major ? s * 0.095f : s * 0.068f);
+                    c.drawLine(ax(cx, r1, deg), ay(gy, r1, deg), ax(cx, r2, deg), ay(gy, r2, deg), p);
                     if (major) {
-                        double shown = tv / div;
-                        String ls = Math.abs(shown - Math.round(shown)) < 1e-6 ? String.valueOf(Math.round(shown)) : String.format(Locale.GERMANY, "%.1f", shown);
-                        float lr = rad - s * 0.135f;
-                        text(c, ls, ax(cx, lr, deg), ay(gy, lr, deg) + s * 0.022f, s * 0.062f, reg, TX2);
+                        float lr = rad - s * 0.155f;
+                        text(c, num(tv / div), ax(cx, lr, deg), ay(gy, lr, deg) + s * 0.022f, s * 0.06f, reg, TX2);
                     }
                 }
                 double deg = START + SWEEP * frac;
                 p.setStyle(Paint.Style.STROKE);
                 p.setStrokeWidth(Math.max(3 * dp, s * 0.014f)); p.setColor(col);
-                c.drawLine(ax(cx, -s * 0.06f, deg), ay(gy, -s * 0.06f, deg), ax(cx, rad * 0.82f, deg), ay(gy, rad * 0.82f, deg), p);
+                c.drawLine(ax(cx, -s * 0.06f, deg), ay(gy, -s * 0.06f, deg), ax(cx, rad * 0.8f, deg), ay(gy, rad * 0.8f, deg), p);
                 p.setStyle(Paint.Style.FILL); p.setColor(TX);
                 c.drawCircle(cx, gy, s * 0.028f, p);
                 p.setColor(BG);
@@ -270,7 +359,8 @@ public final class GaugeRenderer {
                     boolean major = i % 5 == 0;
                     float r2 = rad - (major ? s * 0.075f : s * 0.04f);
                     p.setStrokeWidth((major ? 2.4f : 1.4f) * dp);
-                    p.setColor(i / 20.0 <= frac + 0.001 ? (major ? TX : TX2) : LINE);
+                    boolean on = i / 20.0 <= frac + 0.001;
+                    p.setColor(on ? (tn ? nt(tone(mode, pid, i / 20.0, acc)) : major ? TX : TX2) : LINE);
                     c.drawLine(ax(cx, rad, ang), ay(gy, rad, ang), ax(cx, r2, ang), ay(gy, r2, ang), p);
                 }
                 double ang = START + SWEEP * frac;
@@ -296,7 +386,8 @@ public final class GaugeRenderer {
                 int lit = has ? (int) Math.round(frac * segs) : 0;
                 for (int i = 0; i < segs; i++) {
                     boolean hot = !Double.isNaN(pid.warnHi) && pid.min + (i + 0.5) / segs * (pid.max - pid.min) > pid.warnHi;
-                    p.setColor(i < lit ? (hot || warn ? RED : acc) : (hot ? 0xff3a1f1a : DIM));
+                    int on = tn ? nt(tone(mode, pid, (i + 0.5) / segs, acc)) : (hot || warn ? RED : acc);
+                    p.setColor(i < lit ? on : (hot ? 0xff3a1f1a : DIM));
                     c.drawArc(oval, START + i * each + gap / 2, each - gap, false, p);
                 }
                 p.setStrokeCap(Paint.Cap.ROUND);
@@ -313,10 +404,81 @@ public final class GaugeRenderer {
                 p.setStrokeWidth(sw);
                 p.setColor(DIM);
                 c.drawArc(oval, 0, 360, false, p);
-                if (frac > 0.004) { p.setColor(col); c.drawArc(oval, -90, 360 * (float) frac, false, p); }
+                if (frac > 0.004) {
+                    if (tn && !warn) arcTone(c, cx, cy, rad, sw, -90, 360, frac, mode, pid, acc, true);
+                    else { p.setColor(col); c.drawArc(oval, -90, 360 * (float) frac, false, p); }
+                }
                 text(c, pid.kurz, cx, cy - s * 0.17f, lab, med, TX2);
                 text(c, val, cx, cy + s * 0.09f, s * (val.length() >= 4 ? 0.22f : 0.3f), light, vcol);
                 text(c, unitLine, cx, cy + s * 0.21f, small, reg, MU);
+                break;
+            }
+            case "halb": {
+                // Halbkreis: breiter Bogen oben, große Zahl darunter, Skalenenden beschriftet
+                float sw = Math.max(8 * dp, s * 0.075f);
+                float rad = Math.min(w * 0.42f, h * 0.6f) - sw / 2, gy = cy + rad * 0.42f;
+                oval.set(cx - rad, gy - rad, cx + rad, gy + rad);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(sw); p.setColor(DIM);
+                c.drawArc(oval, 180, 180, false, p);
+                if (frac > 0.004) {
+                    if (tn && !warn) arcTone(c, cx, gy, rad, sw, 180, 180, frac, mode, pid, acc, true);
+                    else { p.setColor(col); c.drawArc(oval, 180, 180 * (float) frac, false, p); }
+                }
+                // Marke an der aktuellen Stelle
+                double deg = 180 + 180 * frac;
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.4f * dp); p.setColor(TX);
+                if (has) c.drawLine(ax(cx, rad - sw * 0.75f, deg), ay(gy, rad - sw * 0.75f, deg), ax(cx, rad + sw * 0.75f, deg), ay(gy, rad + sw * 0.75f, deg), p);
+                text(c, val, cx, gy - rad * 0.08f, rad * (val.length() >= 4 ? 0.44f : 0.54f), light, vcol);
+                text(c, pid.kurz + (unitLine.isEmpty() ? "" : " · " + unitLine), cx, gy + small * 1.5f, lab, med, TX2);
+                text(c, num(pid.max >= 2000 ? pid.min / 1000 : pid.min), cx - rad, gy + small * 1.5f, small, reg, MU);
+                text(c, num(pid.max >= 2000 ? pid.max / 1000 : pid.max), cx + rad, gy + small * 1.5f, small, reg, MU);
+                break;
+            }
+            case "saeule": {
+                // Säule wie ein Thermometer: links die Säule mit Skala, rechts Wert und Name
+                float bh = h * 0.74f, top = cy - bh / 2, bot = cy + bh / 2;
+                float sw = Math.max(10 * dp, Math.min(w, h) * 0.085f);
+                float bx = x + w * 0.5f - Math.min(w * 0.3f, s * 0.42f);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeWidth(sw); p.setColor(DIM);
+                c.drawLine(bx, bot, bx, top, p);
+                if (frac > 0.004) {
+                    if (tn && !warn) barTone(c, bx, bot, bx, top, sw, frac, mode, pid, acc);
+                    else { p.setColor(col); c.drawLine(bx, bot, bx, bot - bh * (float) frac, p); }
+                }
+                p.setStrokeCap(Paint.Cap.ROUND);
+                for (int i = 0; i <= 4; i++) {
+                    float ty = bot - bh * i / 4f;
+                    p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.4f * dp); p.setColor(MU);
+                    c.drawLine(bx + sw * 0.8f, ty, bx + sw * 1.25f, ty, p);
+                    double tv = pid.min + (pid.max - pid.min) * i / 4.0;
+                    p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.LEFT); p.setTypeface(reg); p.setTextSize(Math.max(11 * dp, s * 0.055f)); p.setColor(MU);
+                    c.drawText(num(pid.max >= 2000 ? tv / 1000 : tv), bx + sw * 1.5f, ty + s * 0.02f, p);
+                }
+                float tx = bx + sw * 1.5f + (x + w - bx - sw * 1.5f) * 0.56f;
+                text(c, pid.kurz, tx, cy - s * 0.2f, lab, med, TX2);
+                text(c, val, tx, cy + s * 0.1f, s * (val.length() >= 4 ? 0.24f : 0.32f), light, vcol);
+                text(c, unitLine, tx, cy + s * 0.23f, small, reg, MU);
+                break;
+            }
+            case "block": {
+                // Digital: große Zahl, darunter eine Reihe Leuchtblöcke
+                int n = 20;
+                float bw = w * 0.8f, bx = cx - bw / 2, gap = bw * 0.012f, each = (bw - gap * (n - 1)) / n;
+                float by = cy + s * 0.2f, bhh = Math.max(12 * dp, s * 0.11f);
+                text(c, pid.kurz, cx, cy - s * 0.3f, lab, med, TX2);
+                text(c, val, cx, cy + s * 0.06f, s * (val.length() >= 5 ? 0.3f : 0.36f), light, vcol);
+                int lit = has ? (int) Math.round(frac * n) : 0;
+                p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(each);
+                for (int i = 0; i < n; i++) {
+                    float sx = bx + i * (each + gap) + each / 2;
+                    p.setColor(i < lit ? (warn ? RED : nt(tone(mode, pid, (i + 0.5) / n, acc))) : DIM);
+                    c.drawLine(sx, by, sx, by + bhh, p);
+                }
+                p.setStrokeCap(Paint.Cap.ROUND);
+                p.setStyle(Paint.Style.FILL); p.setTypeface(reg); p.setTextSize(small); p.setColor(MU);
+                p.setTextAlign(Paint.Align.LEFT); c.drawText(num(pid.max >= 2000 ? pid.min / 1000 : pid.min), bx, by + bhh + small * 1.25f, p);
+                p.setTextAlign(Paint.Align.RIGHT); c.drawText(num(pid.max >= 2000 ? pid.max / 1000 : pid.max), bx + bw, by + bhh + small * 1.25f, p);
+                text(c, (pid.max >= 2000 ? "×1000 " : "") + unitLine, cx, by + bhh + small * 1.25f, small, reg, MU);
                 break;
             }
             case "verlauf": {
@@ -345,12 +507,17 @@ public final class GaugeRenderer {
                     float minSpan = (float) ((pid.max - pid.min) * 0.08);
                     if (up - lo < minSpan) { float m = (up + lo) / 2; lo = m - minSpan / 2; up = m + minSpan / 2; }
                     float span = up - lo;
-                    p.setStrokeWidth(Math.max(2.4f * dp, s * 0.01f)); p.setColor(col);
+                    p.setStrokeWidth(Math.max(2.4f * dp, s * 0.01f));
                     float px = 0, py = 0;
                     for (int i = 0; i < hi.length; i++) {
                         float qx = bx + bw * (i + (90 - hi.length)) / 89f;
                         float qy = base - (hi[i] - lo) / span * (base - gTop) * 0.92f - (base - gTop) * 0.04f;
-                        if (i > 0) c.drawLine(px, py, qx, qy, p);
+                        if (i > 0) {
+                            // jedes Stück in der Farbe seines Werts
+                            double ff = Math.max(0, Math.min(1, (hi[i] - pid.min) / (pid.max - pid.min)));
+                            p.setColor(warn ? RED : nt(tone(mode, pid, ff, acc)));
+                            c.drawLine(px, py, qx, qy, p);
+                        }
                         px = qx; py = qy;
                     }
                     p.setStyle(Paint.Style.FILL); p.setColor(TX);
@@ -363,12 +530,16 @@ public final class GaugeRenderer {
                 float bw = w * 0.76f, bx = cx - bw / 2;
                 text(c, pid.kurz, cx, cy - s * 0.27f, lab, med, TX2);
                 text(c, val, cx, cy + s * 0.07f, s * 0.32f, light, vcol);
+                float bsw = Math.max(5 * dp, s * 0.035f);
                 p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(Math.max(5 * dp, s * 0.035f));
+                p.setStrokeWidth(bsw);
                 p.setColor(DIM);
                 float by = cy + s * 0.21f;
                 c.drawLine(bx, by, bx + bw, by, p);
-                if (frac > 0.005) { p.setColor(col); c.drawLine(bx, by, bx + bw * (float) frac, by, p); }
+                if (frac > 0.005) {
+                    if (tn && !warn) barTone(c, bx, by, bx + bw, by, bsw, frac, mode, pid, acc);
+                    else { p.setColor(col); c.drawLine(bx, by, bx + bw * (float) frac, by, p); }
+                }
                 text(c, unitLine, cx, by + s * 0.13f, small, reg, MU);
                 break;
             }
@@ -376,6 +547,11 @@ public final class GaugeRenderer {
                 text(c, pid.kurz, cx, cy - s * 0.25f, lab, med, TX2);
                 text(c, val, cx, cy + s * 0.14f, s * (val.length() >= 5 ? 0.34f : 0.42f), light, vcol);
                 text(c, unitLine, cx, cy + s * 0.3f, small, reg, MU);
+                if (tn && has) {
+                    // kleiner Farbpunkt: zeigt auf einen Blick, in welchem Bereich der Wert liegt
+                    p.setStyle(Paint.Style.FILL); p.setColor(col);
+                    c.drawCircle(cx, cy - s * 0.25f - lab * 1.5f, Math.max(4 * dp, s * 0.018f), p);
+                }
                 break;
             }
             default: { // bogen
@@ -387,7 +563,10 @@ public final class GaugeRenderer {
                 p.setStrokeWidth(sw);
                 p.setColor(DIM);
                 c.drawArc(oval, START, SWEEP, false, p);
-                if (frac > 0.004) { p.setColor(col); c.drawArc(oval, START, SWEEP * (float) frac, false, p); }
+                if (frac > 0.004) {
+                    if (tn && !warn) arcTone(c, cx, gy, rad, sw, START, SWEEP, frac, mode, pid, acc, true);
+                    else { p.setColor(col); c.drawArc(oval, START, SWEEP * (float) frac, false, p); }
+                }
                 text(c, val, cx, gy + s * 0.08f, s * (val.length() >= 4 ? 0.22f : 0.29f), light, vcol);
                 text(c, unitLine, cx, gy + s * 0.2f, small, reg, MU);
                 text(c, pid.kurz, cx, gy + rad * 0.98f, lab, med, TX2);

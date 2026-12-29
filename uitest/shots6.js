@@ -1,0 +1,20 @@
+const { chromium } = require('playwright'); const path = require('path');
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({viewport: {width: 360, height: 800}, deviceScaleFactor: 2});
+  await ctx.addInitScript(() => { window.__play = true; localStorage.setItem('mw_newsSeen', '"2.1"'); localStorage.setItem('mock_s', '2'); });
+  await ctx.addInitScript({path: path.join(__dirname, 'mock.js')});
+  await ctx.route('https://**', r => r.abort());
+  const p = await ctx.newPage(); p.setDefaultTimeout(5000); const errs = []; p.on('pageerror', e => errs.push(String(e)));
+  const out = n => p.screenshot({path: path.join(__dirname, 'out', n + '.png')});
+  await p.goto('file://' + path.resolve(__dirname, '../app/src/main/assets/index.html')); await p.waitForTimeout(2600);
+  const set = async tiles => { await p.evaluate(t => { cfg.tiles = t; cfg.night = 'aus'; saveCfg(); renderGauges(); }, tiles); await p.waitForTimeout(1500); await p.evaluate(() => { const n = document.querySelector('#sheet [data-bg="nein"]'); if (n) n.click(); document.querySelector('#sheet').hidden = true; document.querySelector('#liveTabs').scrollIntoView(); }); };
+  await set([{id: '05', s: 'bogen'}, {id: '0C', s: 'tacho'}, {id: '05', s: 'segment'}, {id: '04', s: 'ring'}, {id: '05', s: 'balken'}, {id: '0C', s: 'zeiger'}]);
+  await p.waitForTimeout(5000); await out('p1_bunt');
+  await set([{id: '05', s: 'halb'}, {id: '05', s: 'saeule'}, {id: '0C', s: 'block'}, {id: '05', s: 'verlauf'}, {id: '0D', s: 'halb'}, {id: '05', s: 'zahl'}]);
+  await p.waitForTimeout(4000); await out('p2_neu');
+  await p.click('#gauges .g'); await p.waitForTimeout(300); await out('p3_farbe'); await p.click('[data-tc="ampel"]');
+  const r = {c: await p.evaluate(() => cfg.tiles[0].c), m: await p.evaluate(() => document.querySelector('#gauges .g').dataset.m)};
+  await p.click('[data-tc="auto"]'); r.c2 = await p.evaluate(() => [cfg.tiles[0].c === undefined, document.querySelector('#gauges .g').dataset.m]);
+  console.log(JSON.stringify(r), 'Fehler:', JSON.stringify(errs)); await b.close();
+})();

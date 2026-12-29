@@ -36,7 +36,7 @@ public final class Prefs {
         try { new JSONObject(json); sp(c).edit().putString("cfg", json).apply(); } catch (Exception ignored) {}
     }
 
-    public static class Tile { public String id, style; }
+    public static class Tile { public String id, style, color; }
 
     public static List<Tile> tiles(JSONObject cfg) { return tiles(cfg.optJSONArray("tiles")); }
 
@@ -83,6 +83,7 @@ public final class Prefs {
             Tile t = new Tile();
             t.id = o.optString("id");
             t.style = o.optString("s", "bogen");
+            t.color = o.optString("c", "auto");
             if (de.hitzler.motorwerk.obd.Pids.get(t.id) != null) l.add(t);
         }
         return l;
