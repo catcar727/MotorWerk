@@ -71,6 +71,18 @@ def tap(selector):
     sh(f"input tap {int(x)} {int(y)}")
 
 
+def tap_until(selector, done):
+    """Tippt noch einmal, falls die Oberfläche den Tipp beim Neuzeichnen verschluckt."""
+    for _ in range(5):
+        tap(selector)
+        end = time.time() + 4
+        while time.time() < end:
+            if js(f"!!({done})"):
+                return
+            time.sleep(0.3)
+    raise RuntimeError("Tipp ohne Wirkung: " + selector)
+
+
 def tap_ui(what, pattern):
     def find():
         sh("uiautomator dump /sdcard/ui.xml", ok=True)
@@ -194,10 +206,12 @@ def film():
         app()
         until("App offen", lambda: js("st.s === 2 && !!st.trip"))
         time.sleep(1)
-        tap('#nav [data-v="trips"]')
+        until("Startbild weg", lambda: js("!document.querySelector('#splash')"))
+        time.sleep(1)
+        tap_until('#nav [data-v="trips"]', "view === 'trips'")
         time.sleep(1.5)
-        tap("#tripStop")
-        tap("#tripList .trip[data-id]")
+        tap_until("#tripStop", "!st.trip")
+        tap_until("#tripList .trip[data-id]", "typeof tv === 'object' && !!tv && !!tv.lat")
         time.sleep(7)
         shot("4-route")
         info = js("JSON.stringify([tv.gps, tv.dur, tv.lat.filter(x => x != null).length, tv.lat[0], tv.lon[0]])")
