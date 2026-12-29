@@ -20,7 +20,7 @@ Gleiche App-ID, gleicher Signaturschlüssel, gleiche Versionsnummer (`version.tx
 Unterschiede stehen nur in `app/src/direkt` und `app/src/play`. Die Oberfläche erkennt die Direkt-Fassung an der Brücke `U`.
 
 ## Verteilen über Google Play
-Läuft über das private Repo LeichtWerk, Ablauf in `CLAUDE.md`.
+Läuft über das private Repo Play-Upload, Ablauf in `CLAUDE.md`.
 
 ## Bauen
 Gradle 8.14, AGP 8.13, SDK-Plattform `android-37.0`; Schlüssel über `MOTORWERK_KEYSTORE` (nie ins Repo).
