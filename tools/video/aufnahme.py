@@ -214,7 +214,7 @@ def film():
         tap_until("#tripList .trip[data-id]", "typeof tv === 'object' && !!tv && !!tv.lat")
         time.sleep(7)
         shot("4-route")
-        info = js("JSON.stringify([tv.gps, tv.dur, tv.lat.filter(x => x != null).length, tv.lat[0], tv.lon[0]])")
+        info = js("JSON.stringify([tv.gps, tv.dur, tv.lat.filter(x => x != null).length, tv.lat.find(x => x != null), tv.lon.find(x => x != null)])")
     print("Fahrt:", info)
     # Nur als Test, nicht im Video: laden alle Kartenstile?
     for stil in ("osm", "topo", "sat"):
