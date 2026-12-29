@@ -20,7 +20,7 @@ Gleiche App-ID, gleicher Signaturschlüssel, gleiche Versionsnummer (`version.tx
 Unterschiede stehen nur in `app/src/direkt` und `app/src/play`. Die Oberfläche erkennt die Direkt-Fassung an der Brücke `U`.
 
 ## Verteilen über Google Play
-`play/motorwerk-<Version>.aab` auf `main` löst `.github/workflows/play.yml` aus: Das Bundle geht in den internen Test. Dafür braucht das Repository einmalig das Geheimnis `PLAY_SERVICE_ACCOUNT_JSON`. Der Text für „Neu in dieser Version“ steht in `play/whatsnew`.
+Läuft über das private Repo LeichtWerk, Ablauf in `CLAUDE.md`.
 
 ## Bauen
 Gradle 8.14, AGP 8.13, SDK-Plattform `android-37.0`; Schlüssel über `MOTORWERK_KEYSTORE` (nie ins Repo).
