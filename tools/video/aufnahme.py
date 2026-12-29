@@ -156,10 +156,10 @@ def prepare():
 
 def film():
     threading.Thread(target=drive, daemon=True).start()
+    app()
+    until("Hinweis", lambda: js("document.querySelector('[data-bg]') && !document.querySelector('#sheet').hidden"), 60)
     with Clip("teil1") as c:
         c.cue("MotorWerk records the route of your car trips.\\NIn-app disclosure before the background location request:")
-        app()
-        until("Hinweis", lambda: js("document.querySelector('[data-bg]') && !document.querySelector('#sheet').hidden"))
         time.sleep(7)
         shot("1-hinweis")
         tap('[data-bg="ja"]')
@@ -174,7 +174,8 @@ def film():
         time.sleep(1)
         sh("input keyevent HOME")
         time.sleep(1)
-        sh(f"am kill {APP}")
+        # „am kill“ verschont kürzlich benutzte Apps, deshalb den Prozess direkt beenden (wie Android bei Speichermangel)
+        sh(f"kill -9 $(pidof {APP})", ok=True)
         until("App beendet", lambda: not sh(f"pidof {APP}", ok=True), 10)
         c.cue("The app is closed. The phone connects to the car's Bluetooth\\N(simulated here): trip recording starts in the background.")
         time.sleep(2.5)
