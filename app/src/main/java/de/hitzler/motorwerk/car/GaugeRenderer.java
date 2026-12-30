@@ -104,7 +104,7 @@ public final class GaugeRenderer {
         float aw = right - left, ah = bottom - top;
         // Geometrie merken, damit ein Tipp der Anzeige darunter zugeordnet werden kann
         gl = left; gt = top; gw = aw / Prefs.COLS; gh = ah / Prefs.ROWS; lastTiles = tiles;
-        if (("mitte".equals(pg.layout) || "quer".equals(pg.layout)) && tiles.size() >= 2) {
+        if (("mitte".equals(pg.layout) && tiles.size() >= 2) || ("quer".equals(pg.layout) && !tiles.isEmpty())) {
             // ganze Seite als ein Instrument
             lastTiles = null; zoom = -1;
             if ("mitte".equals(pg.layout)) pageMitte(c, tiles, left, top, aw, ah, dp, acc, Prefs.shiftRpm(cfg));
@@ -198,10 +198,11 @@ public final class GaugeRenderer {
     /** Quer: erster Wert als schräg gestelltes Leuchtband über die ganze Breite, zweiter groß darunter, bis zu vier in einer Zeile. */
     private void pageQuer(Canvas c, List<Prefs.Tile> tiles, float l, float t, float w, float h, float dp, int acc, double shiftRpm) {
         int a = uni != 0 ? uni : acc;
-        Prefs.Tile t0 = tiles.get(0), t1 = tiles.get(1);
-        Pid p0 = Pids.get(t0.id), p1 = Pids.get(t1.id);
-        double v0 = val(t0), v1 = val(t1), f0 = frac(p0, v0);
+        Prefs.Tile[] s = Prefs.querSlots(tiles);
+        Prefs.Tile t0 = s[0], t1 = s[1];
         float bl = l + w * 0.04f, br = l + w * 0.96f, by0 = t + h * 0.1f, by1 = t + h * 0.27f, slant = (by1 - by0) * 0.45f;
+        if (t0 != null) {
+        Pid p0 = Pids.get(t0.id); double v0 = val(t0), f0 = frac(p0, v0);
         int n = 48; float each = (br - bl - slant) / n;
         String m0 = md(t0, p0); boolean w0 = warn(p0, v0);
         p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(each * 0.66f);
@@ -224,20 +225,28 @@ public final class GaugeRenderer {
         }
         text(c, fmt(p0, v0), br - w * 0.1f, t + h * 0.56f, h * 0.11f, valTf, w0 ? RED : TX2);
         text(c, p0.unit, br - w * 0.1f, t + h * 0.635f, h * 0.045f, reg, MU);
+        }
         // Hauptwert
+        if (t1 != null) {
+        Pid p1 = Pids.get(t1.id); double v1 = val(t1);
         String s1 = fmt(p1, v1);
         text(c, s1, l + w / 2, t + h * 0.66f, h * 0.3f, valTf, warn(p1, v1) ? RED : Double.isNaN(v1) ? MU : TX);
         text(c, p1.unit, l + w / 2, t + h * 0.735f, h * 0.05f, reg, MU);
-        // Zeile unten
-        int cnt = Math.min(4, tiles.size() - 2);
+        }
+        // Zeile unten: nur belegte Plätze, gleichmäßig verteilt
+        List<Prefs.Tile> row = new java.util.ArrayList<>();
+        for (int i = 2; i < 6; i++) if (s[i] != null) row.add(s[i]);
+        int cnt = row.size();
+        if (cnt > 0) {
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.2f * dp); p.setColor(LINE);
         c.drawLine(bl, t + h * 0.79f, br, t + h * 0.79f, p);
         for (int i = 0; i < cnt; i++) {
-            Prefs.Tile ti = tiles.get(2 + i); Pid pi = Pids.get(ti.id); double vi = val(ti);
+            Prefs.Tile ti = row.get(i); Pid pi = Pids.get(ti.id); double vi = val(ti);
             float cw = (br - bl) / cnt, x = bl + cw * (i + 0.5f);
             text(c, pi.kurz + (pi.unit.isEmpty() ? "" : " · " + pi.unit), x, t + h * 0.865f, h * 0.042f, med, TX2);
             text(c, fmt(pi, vi), x, t + h * 0.965f, h * 0.095f, valTf, warn(pi, vi) ? RED : Double.isNaN(vi) ? MU : TX);
             if (i > 0) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.2f * dp); p.setColor(LINE); c.drawLine(bl + cw * i, t + h * 0.83f, bl + cw * i, t + h * 0.97f, p); }
+        }
         }
         p.setStrokeCap(Paint.Cap.ROUND);
     }

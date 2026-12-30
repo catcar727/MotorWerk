@@ -403,13 +403,22 @@ function qColor(t, p, f) {
   if (th === 'digital') return '#e6ebf2'; if (th === 'retro') return '#ff2b1c';
   RAMP = th === 'abendrot'; const c = tone(RAMP ? 'ampel' : toneMode(t, p), p, f); RAMP = false; return c;
 }
+// jede Anzeige einer Quer-Seite hat einen festen Platz t.q (0–5); fehlt er, rückt sie auf den ersten freien
+function qSlots(pg) {
+  const s = [null, null, null, null, null, null], rest = [];
+  pg.tiles.forEach(t => { if (t.q >= 0 && t.q < 6 && !s[t.q]) s[t.q] = t; else rest.push(t); });
+  rest.forEach(t => { const i = s.indexOf(null); if (i >= 0) { s[i] = t; t.q = i; } });
+  return s;
+}
+const BIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.9 12.5h9.2L17.5 7M10.2 10.8v5.4M13.8 10.8v5.4"/></svg>';
+const delBtn = '<button class="d-x" data-dact="remove" aria-label="Löschen">' + BIN + '</button>';
 function pageQuer(pg, pi, cls) {
-  const ed = cls === 'ed', T = pg.tiles, P = i => T[i] && catById[T[i].id];
-  const sl = (i, inner) => `<div class="q-s q${Math.min(i, 2)}${ed && i === dSel ? ' sel' : ''}${T[i] ? '' : ' leer'}" data-qs="${i}"${T[i] ? ` data-qid="${T[i].id}"` : ''}>${inner}</div>`;
+  const ed = cls === 'ed', T = qSlots(pg), P = i => T[i] && catById[T[i].id];
+  const sl = (i, inner) => `<div class="q-s q${Math.min(i, 2)}${ed && T[i] && pg.tiles.indexOf(T[i]) === dSel ? ' sel' : ''}${T[i] ? '' : ' leer'}" data-qs="${i}"${T[i] ? ` data-qid="${T[i].id}" data-i="${pg.tiles.indexOf(T[i])}"` : ''}>${inner}${ed && T[i] && pg.tiles.indexOf(T[i]) === dSel ? delBtn : ''}</div>`;
   let band = ''; const p0 = P(0);
   for (let k = 0; k < 40; k++) band += `<i data-f="${(k + .5) / 40}"${p0 ? ` style="--c:${qColor(T[0], p0, (k + .5) / 40)}"` : ''}></i>`;
   let h = `<div class="dgrid qr ${cls} th-${cfg.auto.theme}" data-pg="${pi}" style="aspect-ratio:${carAspect()}"><div class="q">`;
-  h += sl(0, `<div class="q-band">${band}</div><div class="q-bl">${p0 ? esc(p0.k || p0.n) + ' · <b class="q-v">–</b> ' + esc(p0.u) : (ed ? 'Leuchtband: Wert wählen' : '')}</div>`);
+  h += sl(0, `<div class="q-band">${band}</div><div class="q-bl">${p0 ? esc(p0.k || p0.n) + ' · <b class="q-v">–</b> ' + esc(p0.u) : (ed ? 'Leuchtband: Anzeige hierher ziehen' : '')}</div>`);
   const p1 = P(1);
   h += sl(1, p1 ? `<b class="q-v">–</b><small>${esc(p1.u)}</small>` : (ed ? '<em>Großer Wert</em>' : ''));
   h += '<div class="q-row">';
@@ -432,7 +441,7 @@ function pageGrid(pg, pi, cls) {
   RAMP = cfg.auto.theme === 'abendrot';
   pg.tiles.forEach((t, i) => {
     const rd = ['bogen', 'tacho', 'zeiger', 'segment', 'ring'].includes(t.s || 'bogen');
-    h += `<div class="dc${rd ? ' rd' : ''}${cls === 'ed' && i === dSel ? ' sel' : ''}" data-i="${i}" style="grid-column:${t.x + 1}/span ${t.w};grid-row:${t.y + 1}/span ${t.h}">${gaugeSvg(t, i)}${cls === 'ed' && i === dSel ? '<b class="dh" data-drag="size"></b>' : ''}</div>`;
+    h += `<div class="dc${rd ? ' rd' : ''}${cls === 'ed' && i === dSel ? ' sel' : ''}" data-i="${i}" style="grid-column:${t.x + 1}/span ${t.w};grid-row:${t.y + 1}/span ${t.h}">${gaugeSvg(t, i)}${cls === 'ed' && i === dSel ? '<b class="dh" data-drag="size"></b>' + delBtn : ''}</div>`;
   });
   RAMP = false;
   return h + (cls === 'ed' ? '<i class="dslot" hidden></i>' : '') + '</div>';
@@ -461,40 +470,74 @@ function renderDash() {
     rows.map(p => `<div class="d-chip${used.has(p.id) ? ' used' : ''}${known && p.sup === false ? ' off' : ''}" data-add="${p.id}" data-drag="new"><i>⠿</i><span>${esc(p.k || p.n)}</span></div>`).join('') + '</div></div>';
   h += `<div class="d-main"><div class="d-top"><b>Seite ${curPg + 1} <small>von ${PG().length}</small></b><button class="chip d-thb" data-dact="thmenu">Stil: ${Object.fromEntries(THEMES)[cfg.auto.theme] || 'Werk klar'} ▾</button>${dThOpen ? `<div class="d-thm">${THEMES.map(x => `<button class="${cfg.auto.theme === x[0] ? 'on' : ''}" data-dact="th" data-dth="${x[0]}">${x[1]}</button>`).join('')}</div>` : ''}<button class="btn solid" data-dact="done">Fertig</button></div>` +
     `<div class="d-stage" id="dStage">${pageGrid(pg, curPg, 'ed')}</div>` +
-    `<div class="d-pages" id="dPages">` + PG().map((q, k) => `<div class="d-pg${k === curPg ? ' on' : ''}" data-dpg="${k}" data-drag="page"><em>${k + 1}</em>${q.tiles.map(x => `<u style="grid-column:${x.x + 1}/span ${x.w};grid-row:${x.y + 1}/span ${x.h}"></u>`).join('')}</div>`).join('') +
+    `<div class="d-pages" id="dPages">` + PG().map((q, k) => `<div class="d-pg${k === curPg ? ' on' : ''}${q.layout === 'quer' ? ' qr' : ''}" data-dpg="${k}" data-drag="page"><em>${k + 1}</em>${q.layout === 'quer' ? qSlots(q).map((x, z) => x ? `<u style="grid-area:${z === 0 ? '1/1/2/5' : z === 1 ? '2/2/3/4' : '3/' + (z - 1) + '/4/' + z}"></u>` : '').join('') : q.tiles.map(x => `<u style="grid-column:${x.x + 1}/span ${x.w};grid-row:${x.y + 1}/span ${x.h}"></u>`).join('')}</div>`).join('') +
     `<button class="d-add" data-dact="addPage">+</button>${PG().length > 1 ? '<button class="d-del" data-dact="delPage">Seite löschen</button>' : ''}</div></div>`;
-  if (qr) h += '<div class="d-side">' + (t && c ? `<div class="d-h">${esc(c.k || c.n)}</div><div class="d-l">${QPLACE[dSel] || ''}</div><div class="d-sz"><button class="chip" data-dact="qmove" data-qd="-1">◂ Platz davor</button><button class="chip" data-dact="qmove" data-qd="1">Platz danach ▸</button></div><button class="chip" data-dact="remove">Entfernen</button>` :
-    '<div class="d-h">Seite Quer</div><p>Links eine Anzeige antippen: Sie kommt auf den nächsten freien Platz. Reihenfolge: Leuchtband, großer Wert, dann die Zeile unten.</p><p>Einen Platz antippen, um ihn zu tauschen oder zu leeren.</p>') + lay + '</div>';
+  if (qr) h += '<div class="d-side">' + (t && c ? `<div class="d-h">${esc(c.k || c.n)}</div><div class="d-l">${QPLACE[dSel] || ''}</div><p>Ziehen: auf einen anderen Platz, auf eine Seite unten oder in den Mülleimer.</p><button class="chip" data-dact="remove">Löschen</button>` :
+    '<div class="d-h">Seite Quer</div><p>Anzeige von links auf den gewünschten Platz ziehen. Ist er belegt, wird sie ersetzt.</p><p>Zum Löschen antippen oder herausziehen.</p>') + lay + '</div>';
   else h += '<div class="d-side">' + (t && c ? `<div class="d-h">${esc(c.k || c.n)}</div><button class="chip" data-dact="style">${sty[t.s] || 'Bogen'} ›</button><div class="d-l">Größe</div><div class="d-sz">` +
-    sizes.map(z => `<button class="chip${t.w === z[0] && t.h === z[1] ? ' on' : ''}" data-dsz="${z[0]},${z[1]}">${z[0] === 4 && z[1] === 2 ? 'Ganze Seite' : z[0] + ' × ' + z[1]}</button>`).join('') + '</div><button class="chip" data-dact="remove">Entfernen</button>' :
-    '<div class="d-h">So geht’s</div><p>Anzeige links antippen oder nach rechts ins Raster ziehen. Die Liste lässt sich nach oben und unten schieben.</p><p>Im Raster: antippen zum Auswählen, ziehen zum Verschieben, am Punkt größer ziehen.</p><p>Auf eine andere Seite: unten auf die Seite ziehen.</p>' + lay) + '</div>';
-  $('#dash').innerHTML = h;
+    sizes.map(z => `<button class="chip${t.w === z[0] && t.h === z[1] ? ' on' : ''}" data-dsz="${z[0]},${z[1]}">${z[0] === 4 && z[1] === 2 ? 'Ganze Seite' : z[0] + ' × ' + z[1]}</button>`).join('') + '</div><button class="chip" data-dact="remove">Löschen</button>' :
+    '<div class="d-h">So geht’s</div><p>Anzeige links antippen oder nach rechts ins Raster ziehen. Die Liste lässt sich nach oben und unten schieben.</p><p>Im Raster: antippen zum Auswählen, ziehen zum Verschieben, am Punkt größer ziehen.</p><p>Auf eine andere Seite: unten auf die Seite ziehen. Löschen: in den Mülleimer oder zurück in die Liste ziehen.</p>' + lay) + '</div>';
+  $('#dash').innerHTML = h + `<div class="d-trash" id="dTrash">${BIN}<span>Löschen</span></div>`;
   if ($('#dTray')) $('#dTray').scrollTop = sc;
   updateGauges();
 }
 // eine Anzeige neu auf die Seite setzen: erst möglichst groß, sonst ein Feld
+// eine belegte, größere Anzeige halbieren: Feld (gx, gy) bestimmt, welche Hälfte frei wird
+const halve = (o, gx, gy) => {
+  if (o.w > 1) { const l = Math.ceil(o.w / 2), left = gx < o.x + l; return left ? [{x: o.x, y: o.y, w: l, h: o.h}, {x: o.x + l, y: o.y, w: o.w - l, h: o.h}] : [{x: o.x + l, y: o.y, w: o.w - l, h: o.h}, {x: o.x, y: o.y, w: l, h: o.h}]; }
+  if (o.h > 1) return gy < o.y + 1 ? [{x: o.x, y: o.y, w: 1, h: 1}, {x: o.x, y: o.y + 1, w: 1, h: 1}] : [{x: o.x, y: o.y + 1, w: 1, h: 1}, {x: o.x, y: o.y, w: 1, h: 1}];
+  return null;
+};
 function dashAdd(id, at) {
   const pg = PG()[curPg], def = id === 'ZH' || id[0] === 'X' ? 'zahl' : 'bogen';
   if (pg.layout === 'quer') {
-    if (pg.tiles.some(q => q.id === id)) return toast('Diese Anzeige ist schon auf der Seite');
-    if (pg.tiles[dSel]) pg.tiles[dSel].id = id;
-    else { if (pg.tiles.length >= 6) return toast('Alle sechs Plätze sind belegt. Tippe einen Platz an, um ihn zu tauschen'); pg.tiles.push({id, s: def}); }
-    pg.tiles.forEach(q => delete q.x); placePage(pg); dSel = -1; saveCfg(); return renderDash();
+    const s = qSlots(pg), have = pg.tiles.find(q => q.id === id); let z = at ? at.qs : s.indexOf(null);
+    if (have) { if (!at) return toast('Diese Anzeige ist schon auf der Seite'); const o = s[z]; if (o && o !== have) o.q = have.q; have.q = z; }
+    else {
+      if (z < 0) return toast('Alle sechs Plätze sind belegt. Zieh die Anzeige auf den Platz, den sie ersetzen soll');
+      if (s[z]) pg.tiles.splice(pg.tiles.indexOf(s[z]), 1);
+      pg.tiles.push({id, s: def, q: z}); placePage(pg);
+    }
+    dSel = -1; saveCfg(); return renderDash();
   }
-  let x, y, w = 1, h = 1;
-  if (at) { [x, y] = at; if (!fits(pg, x, y, 1, 1)) return toast('Dieses Feld ist belegt'); }
-  else { const f = !pg.tiles.length ? (w = 2, h = 2, [0, 0]) : freeCell(pg, 2, 1) && (w = 2, freeCell(pg, 2, 1)) || freeCell(pg, 1, 1); if (!f) return toast('Die Seite ist voll. Mach eine Anzeige kleiner oder nimm eine neue Seite'); [x, y] = f; }
-  pg.tiles.push({id, s: def, x, y, w, h}); dSel = pg.tiles.length - 1; saveCfg(); renderDash();
+  let r;
+  if (at) {
+    r = {x: at.x, y: at.y, w: at.w, h: at.h};
+    if (at.rest) Object.assign(at.over, at.rest); else if (at.over) pg.tiles.splice(pg.tiles.indexOf(at.over), 1);
+  } else {
+    let f = null;
+    if (!pg.tiles.length) r = {x: 0, y: 0, w: 2, h: 2};
+    else if (f = freeCell(pg, 2, 1)) r = {x: f[0], y: f[1], w: 2, h: 1};
+    else if (f = freeCell(pg, 1, 1)) r = {x: f[0], y: f[1], w: 1, h: 1};
+    else {
+      const o = pg.tiles.slice().sort((a, b) => b.w * b.h - a.w * a.h)[0], hv = halve(o, o.x + o.w - 1, o.y + o.h - 1);
+      if (!hv) return toast('Die Seite ist voll. Zieh die Anzeige auf die, die sie ersetzen soll');
+      r = hv[0]; Object.assign(o, hv[1]);
+    }
+  }
+  pg.tiles.push(Object.assign({id, s: def}, r)); dSel = pg.tiles.length - 1; saveCfg(); renderDash();
 }
 (() => {
   const el = $('#dash'); let d = null;
   const grid = () => el.querySelector('.dgrid.ed');
   const cellAt = (cx, cy) => { const b = grid().getBoundingClientRect(); return [Math.floor((cx - b.left) / (b.width / COLS)), Math.floor((cy - b.top) / (b.height / ROWS)), cx >= b.left && cx <= b.right && cy >= b.top && cy <= b.bottom]; };
-  const slot = (x, y, w, h, ok) => { const sl = el.querySelector('.dslot'); if (!sl) return; if (x == null) { sl.hidden = true; return; } sl.hidden = false; sl.className = 'dslot' + (ok === 2 ? ' swap' : ok ? '' : ' bad'); sl.style.gridColumn = (x + 1) + '/span ' + w; sl.style.gridRow = (y + 1) + '/span ' + h; };
+  const slot = (x, y, w, h, ok) => { el.querySelectorAll('.q-s.over').forEach(q => q.classList.remove('over')); const sl = el.querySelector('.dslot'); if (!sl) return; if (x == null) { sl.hidden = true; return; } sl.hidden = false; sl.className = 'dslot' + (ok === 2 ? ' swap' : ok ? '' : ' bad'); sl.style.gridColumn = (x + 1) + '/span ' + w; sl.style.gridRow = (y + 1) + '/span ' + h; };
   // wohin würde die Bewegung führen?
   const plan = (cx, cy) => {
     const pg = PG()[curPg], [gx, gy, inside] = cellAt(cx, cy);
-    if (d.kind === 'new') return inside ? {x: gx, y: gy, w: 1, h: 1, ok: fits(pg, gx, gy, 1, 1) ? 1 : 0} : null;
+    if (pg.layout === 'quer') {
+      if (!inside) return null;
+      // der Platz unter dem Finger, sonst der nächstgelegene
+      let best = null, bd = 1e9;
+      el.querySelectorAll('.dgrid.ed .q-s').forEach(q => { const b = q.getBoundingClientRect(), m = Math.hypot(Math.max(b.left - cx, 0, cx - b.right), Math.max(b.top - cy, 0, cy - b.bottom)); if (m < bd) { bd = m; best = q; } });
+      return best ? {qs: +best.dataset.qs, el: best, ok: 1} : null;
+    }
+    if (d.kind === 'new') {
+      if (!inside) return null;
+      if (fits(pg, gx, gy, 1, 1)) return {x: gx, y: gy, w: 1, h: 1, ok: 1};
+      const o = pg.tiles.find(q => gx >= q.x && gx < q.x + q.w && gy >= q.y && gy < q.y + q.h), hv = o && halve(o, gx, gy);
+      return hv ? Object.assign({ok: 1, over: o, rest: hv[1]}, hv[0]) : {x: gx, y: gy, w: 1, h: 1, ok: 2, over: o};
+    }
     const t = pg.tiles[d.i]; if (!t) return null;
     if (d.kind === 'size') { const w = Math.max(1, Math.min(COLS - t.x, gx - t.x + 1)), h = Math.max(1, Math.min(ROWS - t.y, gy - t.y + 1)); return {x: t.x, y: t.y, w, h, ok: fits(pg, t.x, t.y, w, h, t) ? 1 : 0}; }
     if (!inside) return null;
@@ -503,32 +546,39 @@ function dashAdd(id, at) {
     const o = pg.tiles.find(q => q !== t && gx >= q.x && gx < q.x + q.w && gy >= q.y && gy < q.y + q.h);
     return o ? {x: o.x, y: o.y, w: o.w, h: o.h, ok: 2, swap: o} : {x, y, w: t.w, h: t.h, ok: 0};
   };
+  // über dem Mülleimer (großzügig) oder zurück über der Liste links?
+  const outAt = (x, y) => {
+    const b = $('#dTrash').getBoundingClientRect(), t = el.querySelector('.d-tray').getBoundingClientRect();
+    return (x > b.left - 26 && x < b.right + 26 && y > b.top - 26 && y < b.bottom + 26) || x < t.right;
+  };
   el.addEventListener('pointerdown', e => {
-    const hd = e.target.closest('[data-drag]'), dc = e.target.closest('.dgrid.ed .dc');
+    if (d || e.target.closest('[data-dact],[data-dsz]')) return; // Knöpfe bleiben Knöpfe, zweiter Finger zählt nicht
+    const hd = e.target.closest('[data-drag]'), dc = e.target.closest('.dgrid.ed .dc, .dgrid.ed .q-s[data-i]');
     if (!hd && !dc) return;
     const kind = hd ? hd.dataset.drag : 'move';
     d = {kind, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false};
     if (kind === 'new') { d.id = hd.dataset.add; d.src = hd; }
     else if (kind === 'page') { d.pg = +hd.dataset.dpg; d.src = hd; }
-    else { d.src = dc || hd.parentElement; d.i = +d.src.dataset.i; const t = PG()[curPg].tiles[d.i], [gx, gy] = cellAt(e.clientX, e.clientY); d.ox = Math.max(0, Math.min(t.w - 1, gx - t.x)); d.oy = Math.max(0, Math.min(t.h - 1, gy - t.y)); }
+    else { d.src = dc || hd.parentElement; d.i = +d.src.dataset.i; d.quer = PG()[curPg].layout === 'quer'; const t = PG()[curPg].tiles[d.i], [gx, gy] = cellAt(e.clientX, e.clientY); d.ox = Math.max(0, Math.min(t.w - 1, gx - t.x)); d.oy = Math.max(0, Math.min(t.h - 1, gy - t.y)); }
     e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) {}
   });
   el.addEventListener('pointermove', e => {
     if (!d) return;
     d.x = e.clientX; d.y = e.clientY;
     if (!d.moved && Math.hypot(d.x - d.x0, d.y - d.y0) < 9) return;
-    if (!d.moved) { d.moved = true; d.src.classList.add('drag'); if (d.kind === 'new') { d.ghost = document.createElement('div'); d.ghost.className = 'd-ghost'; d.ghost.textContent = d.src.textContent.replace('⠿', ''); el.appendChild(d.ghost); } }
-    if (d.kind === 'new') { d.ghost.style.left = d.x + 'px'; d.ghost.style.top = d.y + 'px'; }
+    if (!d.moved) { d.moved = true; d.src.classList.add('drag'); if (d.kind === 'move') $('#dTrash').classList.add('on'); if (d.kind === 'new' || d.quer) { d.ghost = document.createElement('div'); d.ghost.className = 'd-ghost'; const gp = catById[d.kind === 'new' ? d.id : PG()[curPg].tiles[d.i].id]; d.ghost.textContent = gp.k || gp.n; el.appendChild(d.ghost); } }
+    const del = d.kind === 'move' && outAt(d.x, d.y); $('#dTrash').classList.toggle('hot', !!del);
+    if (d.ghost) { d.ghost.style.left = d.x + 'px'; d.ghost.style.top = d.y + 'px'; }
     else if (d.kind === 'move') d.src.style.transform = `translate(${d.x - d.x0}px,${d.y - d.y0}px) scale(.96)`;
     else if (d.kind === 'page') d.src.style.transform = `translateX(${d.x - d.x0}px)`;
-    if (d.kind !== 'page') { const pl = plan(d.x, d.y); d.pl = pl; if (pl) slot(pl.x, pl.y, pl.w, pl.h, pl.ok); else slot(null); }
+    if (d.kind !== 'page') { const pl = del ? null : plan(d.x, d.y); d.pl = pl; if (pl && pl.el) { slot(null); pl.el.classList.add('over'); } else if (pl) slot(pl.x, pl.y, pl.w, pl.h, pl.ok); else slot(null); }
   });
   const end = e => {
     if (!d) return;
     const q = d; d = null;
     if (q.ghost) q.ghost.remove();
     if (q.src) { q.src.classList.remove('drag'); q.src.style.transform = ''; }
-    slot(null);
+    slot(null); $('#dTrash').classList.remove('on', 'hot');
     if (e.type === 'pointercancel') return;
     const pg = PG()[curPg];
     if (!q.moved) {
@@ -543,36 +593,41 @@ function dashAdd(id, at) {
       for (let k = 0; k < th.length; k++) { const b = th[k].getBoundingClientRect(); if (q.x < b.left + b.width / 2) { to = k; break; } }
       const P = PG(), cur = P[curPg], x = P.splice(q.pg, 1)[0]; P.splice(to, 0, x); curPg = P.indexOf(cur); holdPg = curPg; saveCfg(); return renderDash();
     }
+    if (q.kind === 'move' && outAt(q.x, q.y)) { const x = pg.tiles.splice(q.i, 1)[0], c = catById[x.id]; dSel = -1; saveCfg(); toast((c.k || c.n) + ' gelöscht'); return renderDash(); }
     // auf eine Seite unten gezogen: Anzeige wandert dorthin
     const over = document.elementFromPoint(q.x, q.y), thumb = over && over.closest('.d-pg');
     if (thumb && q.kind === 'move' && +thumb.dataset.dpg !== curPg) {
       const t = pg.tiles[q.i], dst = PG()[+thumb.dataset.dpg];
-      if (dst.layout === 'quer') return toast('Auf eine Quer-Seite setzt du Anzeigen direkt dort');
+      if (dst.layout === 'quer') {
+        const z = qSlots(dst).indexOf(null);
+        if (z < 0) return toast('Seite ' + (+thumb.dataset.dpg + 1) + ' ist voll');
+        if (dst.tiles.some(o => o.id === t.id)) return toast('Diese Anzeige ist dort schon');
+        pg.tiles.splice(q.i, 1); t.q = z; delete t.x; dst.tiles.push(t); placePage(dst); dSel = -1; saveCfg(); toast('Auf Seite ' + (+thumb.dataset.dpg + 1) + ' verschoben'); return renderDash();
+      }
+      if (pg.layout === 'quer') { t.w = 1; t.h = 1; }
       let f = freeCell(dst, t.w, t.h), w = t.w, h = t.h;
       if (!f) { f = freeCell(dst, 1, 1); w = h = 1; }
       if (!f) return toast('Seite ' + (+thumb.dataset.dpg + 1) + ' ist voll');
-      pg.tiles.splice(q.i, 1); dst.tiles.push(Object.assign(t, {x: f[0], y: f[1], w, h})); dSel = -1; saveCfg(); toast('Auf Seite ' + (+thumb.dataset.dpg + 1) + ' verschoben'); return renderDash();
+      delete t.q; pg.tiles.splice(q.i, 1); dst.tiles.push(Object.assign(t, {x: f[0], y: f[1], w, h})); dSel = -1; saveCfg(); toast('Auf Seite ' + (+thumb.dataset.dpg + 1) + ' verschoben'); return renderDash();
     }
     const pl = q.pl;
     if (!pl || !pl.ok) { if (pl) toast(q.kind === 'size' ? 'So groß passt sie nicht – da steht schon eine Anzeige' : 'Dort ist kein Platz'); return renderDash(); }
-    if (q.kind === 'new') return dashAdd(q.id, [pl.x, pl.y]);
+    if (q.kind === 'new') return dashAdd(q.id, pl);
     const t = pg.tiles[q.i];
+    if (pl.qs != null) { const o = qSlots(pg)[pl.qs]; if (o && o !== t) o.q = t.q; t.q = pl.qs; dSel = -1; saveCfg(); return renderDash(); }
     if (pl.swap) { const o = pl.swap, r = [t.x, t.y, t.w, t.h]; [t.x, t.y, t.w, t.h] = [o.x, o.y, o.w, o.h]; [o.x, o.y, o.w, o.h] = r; }
     else { t.x = pl.x; t.y = pl.y; t.w = pl.w; t.h = pl.h; }
     dSel = q.i; saveCfg(); renderDash();
   };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   el.addEventListener('click', e => {
-    const qs = e.target.closest('.dgrid.ed .q-s');
-    if (qs) { const i = +qs.dataset.qs; dSel = dSel === i || !PG()[curPg].tiles[i] ? -1 : i; return renderDash(); }
     const b = e.target.closest('[data-dact],[data-dsz]'); if (!b) return;
     const pg = PG()[curPg], t = pg.tiles[dSel], a = b.dataset.dact;
     if (a === 'lay') {
       if (b.dataset.lay === pg.layout || (b.dataset.lay === 'raster' && pg.layout !== 'quer')) return;
       if (b.dataset.lay === 'quer' && pg.tiles.length > 6) return toast('Quer hat sechs Plätze. Nimm zuerst Anzeigen von der Seite');
-      pg.layout = b.dataset.lay; pg.tiles.forEach(q => delete q.x); placePage(pg); dSel = -1; saveCfg(); return renderDash();
+      pg.layout = b.dataset.lay; pg.tiles.forEach(q => { delete q.x; delete q.q; }); placePage(pg); dSel = -1; saveCfg(); return renderDash();
     }
-    if (a === 'qmove' && t) { const j = dSel + (+b.dataset.qd); if (j < 0 || j >= pg.tiles.length) return; pg.tiles[dSel] = pg.tiles[j]; pg.tiles[j] = t; dSel = j; saveCfg(); return renderDash(); }
     if (b.dataset.dsz && t) { const [w, h] = b.dataset.dsz.split(',').map(Number); let x = Math.min(t.x, COLS - w), y = Math.min(t.y, ROWS - h); if (!fits(pg, x, y, w, h, t)) { const sv = pg.tiles.splice(dSel, 1)[0], f = freeCell(pg, w, h); pg.tiles.splice(dSel, 0, sv); if (!f) return toast('Dafür ist auf der Seite kein Platz frei'); [x, y] = f; } Object.assign(t, {x, y, w, h}); saveCfg(); return renderDash(); }
     if (a === 'done') return closeDash();
     if (a === 'thmenu') { dThOpen = !dThOpen; return renderDash(); }
@@ -1323,6 +1378,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. ' + (U ? 'Neue Versionen findet MotorWerk bei jedem Öffnen selbst.' : 'Neue Versionen kommen über Google Play.')}
 ];
 const NEWS = [
+  {v: '3.5', art: 'car', t: 'Einfach hinein- und herausziehen', p: 'Im Dashboard ziehst du Anzeigen jetzt auch auf Quer-Seiten direkt auf den gewünschten Platz und tauschst sie durch Ziehen. Ist im Raster ein Feld belegt, macht die große Anzeige Platz, eine kleine wird ersetzt. Zum Löschen antippen und auf das Mülleimer-Symbol tippen, oder die Anzeige in den schwebenden Mülleimer oder zurück in die Liste ziehen.'},
   {v: '3.4', art: 'car', t: 'Anzeigen leichter ins Dashboard holen', p: 'Im Dashboard reagiert jetzt die ganze Zeile einer Anzeige, nicht mehr nur der kleine Griff links: antippen setzt sie auf die Seite, nach rechts ziehen legt sie auf ein bestimmtes Feld. Die Zeilen sind außerdem etwas höher.'},
   {v: '3.3', art: 'car', t: 'Neue Seitenart: Quer', p: 'Eine Seite kann jetzt ein einziges Instrument sein: oben ein schräges Leuchtband über die ganze Breite, darunter ein großer Wert und bis zu vier weitere in einer Zeile. Du stellst es im Dashboard rechts unter „Seitenart“ ein und wählst die sechs Werte selbst.'},
   {v: '3.3', art: 'car', t: 'Drei neue Stile: Digital, Retro, Neon', p: 'Für Android Auto gibt es drei weitere Aussehen. Digital zeigt alles einheitlich in kühlem Weiß auf Schwarz mit rotem Marker am Wert. Retro bringt rote Leuchtbalken und gelbe Ziffern. Neon färbt die Anzeigen von Violett über Pink nach Orange. Im Dashboard wählst du den Stil jetzt über „Stil“ oben aus einer Liste, sonst in den Einstellungen unter Android Auto.'},

@@ -36,7 +36,7 @@ public final class Prefs {
         try { new JSONObject(json); sp(c).edit().putString("cfg", json).apply(); } catch (Exception ignored) {}
     }
 
-    public static class Tile { public String id, style, color; /** Platz im Raster der Seite (4 Spalten, 2 Zeilen); w = 0: noch nicht gesetzt. */ public int x, y, w, h; }
+    public static class Tile { public String id, style, color; /** Platz im Raster der Seite (4 Spalten, 2 Zeilen); w = 0: noch nicht gesetzt. */ public int x, y, w, h; /** Platz auf einer Quer-Seite (0 Leuchtband, 1 großer Wert, 2–5 Zeile unten); -1: noch keiner. */ public int q = -1; }
 
     public static List<Tile> tiles(JSONObject cfg) { return tiles(cfg.optJSONArray("tiles")); }
 
@@ -78,6 +78,15 @@ public final class Prefs {
     }
 
     public static final int COLS = 4, ROWS = 2;
+
+    /** Die sechs Plätze einer Quer-Seite; leere Plätze sind null. Anzeigen ohne Platz rücken auf den ersten freien. */
+    public static Tile[] querSlots(List<Tile> tiles) {
+        Tile[] s = new Tile[6];
+        List<Tile> rest = new ArrayList<>();
+        for (Tile t : tiles) { if (t.q >= 0 && t.q < 6 && s[t.q] == null) s[t.q] = t; else rest.add(t); }
+        for (Tile t : rest) for (int i = 0; i < 6; i++) if (s[i] == null) { s[i] = t; break; }
+        return s;
+    }
 
     /** Stimmt der Platz jeder Anzeige (im Raster, ohne Überlappung)? */
     static boolean placed(Page p) {
@@ -153,7 +162,7 @@ public final class Prefs {
             t.id = o.optString("id");
             t.style = o.optString("s", "bogen");
             t.color = o.optString("c", "auto");
-            t.x = o.optInt("x", 0); t.y = o.optInt("y", 0); t.w = o.optInt("w", 0); t.h = o.optInt("h", 0);
+            t.x = o.optInt("x", 0); t.y = o.optInt("y", 0); t.w = o.optInt("w", 0); t.h = o.optInt("h", 0); t.q = o.optInt("q", -1);
             if (de.hitzler.motorwerk.obd.Pids.get(t.id) != null) l.add(t);
         }
         return l;

@@ -60,4 +60,12 @@ public class PagesTest {
         assertEquals(2, p.size());
         assertEquals(4, p.get(0).tiles.size());
     }
+
+    /** Quer-Seite: gespeicherte Plätze gelten, leere bleiben leer, Anzeigen ohne oder mit doppeltem Platz rücken nach. */
+    @Test public void querSlots() throws Exception {
+        JSONObject cfg = new JSONObject("{\"auto\":{\"pages\":[{\"layout\":\"quer\",\"tiles\":[{\"id\":\"0D\",\"q\":1},{\"id\":\"05\",\"q\":4},{\"id\":\"0C\"},{\"id\":\"04\",\"q\":4}]}]}}");
+        Prefs.Tile[] s = Prefs.querSlots(Prefs.autoPages(cfg).get(0).tiles);
+        assertEquals("0C", s[0].id); assertEquals("0D", s[1].id); assertEquals("04", s[2].id);
+        assertNull(s[3]); assertEquals("05", s[4].id); assertNull(s[5]);
+    }
 }

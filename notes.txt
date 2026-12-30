@@ -1,3 +1,9 @@
+MotorWerk 3.5 (nur Google Play, 103005)
+- Dashboard-Editor: Quer-Seiten mit festen Plätzen (tile.q 0–5, auch lückenhaft); hineinziehen, tauschen, ersetzen, auf andere Seiten
+- Raster: neue Anzeige auf belegtem Feld halbiert die vorhandene, 1×1 wird ersetzt
+- Löschen: Knopf an der ausgewählten Anzeige, schwebender Mülleimer beim Ziehen, zurück in die Liste ziehen
+- Prüfung mit echten Touch-Ereignissen: uitest/touch1.js
+
 MotorWerk 3.4 (nur Google Play, 103004)
 - Dashboard-Editor: ganze Zeile einer Anzeige ist Tipp- und Ziehfläche (vorher nur der 30-px-Griff); Zeilen 40 px hoch
 - Meldung von Chris: Module ließen sich nicht auswählen und nicht ziehen. Mit echten Touch-Ereignissen nachgestellt (uitest/touch1.js): in 3.3 reagierte nur der Griff

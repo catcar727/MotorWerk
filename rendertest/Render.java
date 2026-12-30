@@ -32,6 +32,7 @@ public class Render {
         String mi = t("0D", "bogen") + "," + t("0C", "bogen") + "," + t("05", "bogen") + "," + t("KV", "bogen") + "," + t("5C", "bogen") + "," + t("LD", "bogen");
         String qu = t("0C", "bogen") + "," + t("0D", "bogen") + "," + t("05", "bogen") + "," + t("5C", "bogen") + "," + t("LD", "bogen") + "," + t("KV", "bogen");
         for (String th : new String[]{"klar", "digital", "retro", "abendrot"}) { LAY = "mitte"; shot("p_mitte_" + th, th, mi); LAY = "quer"; shot("p_quer_" + th, th, qu); }
+        shot("p_quer_teil", "abendrot", t("0D", "bogen").replace("}", ",\"q\":1}") + "," + t("05", "bogen").replace("}", ",\"q\":4}") + "," + t("5C", "bogen").replace("}", ",\"q\":2}")); shot("p_quer_band", "abendrot", t("0C", "bogen").replace("}", ",\"q\":0}"));
         LAY = "raster"; shot("p_tafel", "cockpit", t("0D", "tacho", 1, 0, 2, 2) + "," + t("0C", "bogen", 0, 0, 1, 1) + "," + t("05", "ring", 0, 1, 1, 1) + "," + t("LD", "segment", 3, 0, 1, 1) + "," + t("5C", "ring", 3, 1, 1, 1));
         shot("g_alt3", "klar", t("0D", "bogen") + "," + t("0C", "tacho") + "," + t("05", "segment"));
         shot("g_hoch", "karten", t("0D", "tacho", 0, 0, 1, 2) + "," + t("0C", "saeule", 1, 0, 1, 2) + "," + t("05", "bogen", 2, 0, 2, 2));
