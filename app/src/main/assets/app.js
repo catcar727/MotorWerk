@@ -458,7 +458,7 @@ function renderDash() {
   const sizes = [[1, 1], [2, 1], [1, 2], [2, 2], [4, 1], [4, 2]], qr = pg.layout === 'quer';
   const lay = `<div class="d-l">Seitenart</div><div class="d-sz"><button class="chip${qr ? '' : ' on'}" data-dact="lay" data-lay="raster">Raster</button><button class="chip${qr ? ' on' : ''}" data-dact="lay" data-lay="quer">Quer</button></div>`;
   let h = `<div class="d-tray"><div class="d-h">Anzeigen</div><div class="d-list" id="dTray">` +
-    rows.map(p => `<div class="d-chip${used.has(p.id) ? ' used' : ''}${known && p.sup === false ? ' off' : ''}" data-add="${p.id}"><i data-drag="new">⠿</i><span>${esc(p.k || p.n)}</span></div>`).join('') + '</div></div>';
+    rows.map(p => `<div class="d-chip${used.has(p.id) ? ' used' : ''}${known && p.sup === false ? ' off' : ''}" data-add="${p.id}" data-drag="new"><i>⠿</i><span>${esc(p.k || p.n)}</span></div>`).join('') + '</div></div>';
   h += `<div class="d-main"><div class="d-top"><b>Seite ${curPg + 1} <small>von ${PG().length}</small></b><button class="chip d-thb" data-dact="thmenu">Stil: ${Object.fromEntries(THEMES)[cfg.auto.theme] || 'Werk klar'} ▾</button>${dThOpen ? `<div class="d-thm">${THEMES.map(x => `<button class="${cfg.auto.theme === x[0] ? 'on' : ''}" data-dact="th" data-dth="${x[0]}">${x[1]}</button>`).join('')}</div>` : ''}<button class="btn solid" data-dact="done">Fertig</button></div>` +
     `<div class="d-stage" id="dStage">${pageGrid(pg, curPg, 'ed')}</div>` +
     `<div class="d-pages" id="dPages">` + PG().map((q, k) => `<div class="d-pg${k === curPg ? ' on' : ''}" data-dpg="${k}" data-drag="page"><em>${k + 1}</em>${q.tiles.map(x => `<u style="grid-column:${x.x + 1}/span ${x.w};grid-row:${x.y + 1}/span ${x.h}"></u>`).join('')}</div>`).join('') +
@@ -467,7 +467,7 @@ function renderDash() {
     '<div class="d-h">Seite Quer</div><p>Links eine Anzeige antippen: Sie kommt auf den nächsten freien Platz. Reihenfolge: Leuchtband, großer Wert, dann die Zeile unten.</p><p>Einen Platz antippen, um ihn zu tauschen oder zu leeren.</p>') + lay + '</div>';
   else h += '<div class="d-side">' + (t && c ? `<div class="d-h">${esc(c.k || c.n)}</div><button class="chip" data-dact="style">${sty[t.s] || 'Bogen'} ›</button><div class="d-l">Größe</div><div class="d-sz">` +
     sizes.map(z => `<button class="chip${t.w === z[0] && t.h === z[1] ? ' on' : ''}" data-dsz="${z[0]},${z[1]}">${z[0] === 4 && z[1] === 2 ? 'Ganze Seite' : z[0] + ' × ' + z[1]}</button>`).join('') + '</div><button class="chip" data-dact="remove">Entfernen</button>' :
-    '<div class="d-h">So geht’s</div><p>Anzeige links am Griff ⠿ ins Raster ziehen oder antippen.</p><p>Im Raster: antippen zum Auswählen, ziehen zum Verschieben, am Punkt größer ziehen.</p><p>Auf eine andere Seite: unten auf die Seite ziehen.</p>' + lay) + '</div>';
+    '<div class="d-h">So geht’s</div><p>Anzeige links antippen oder nach rechts ins Raster ziehen. Die Liste lässt sich nach oben und unten schieben.</p><p>Im Raster: antippen zum Auswählen, ziehen zum Verschieben, am Punkt größer ziehen.</p><p>Auf eine andere Seite: unten auf die Seite ziehen.</p>' + lay) + '</div>';
   $('#dash').innerHTML = h;
   if ($('#dTray')) $('#dTray').scrollTop = sc;
   updateGauges();
@@ -508,7 +508,7 @@ function dashAdd(id, at) {
     if (!hd && !dc) return;
     const kind = hd ? hd.dataset.drag : 'move';
     d = {kind, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false};
-    if (kind === 'new') { d.id = hd.parentElement.dataset.add; d.src = hd.parentElement; }
+    if (kind === 'new') { d.id = hd.dataset.add; d.src = hd; }
     else if (kind === 'page') { d.pg = +hd.dataset.dpg; d.src = hd; }
     else { d.src = dc || hd.parentElement; d.i = +d.src.dataset.i; const t = PG()[curPg].tiles[d.i], [gx, gy] = cellAt(e.clientX, e.clientY); d.ox = Math.max(0, Math.min(t.w - 1, gx - t.x)); d.oy = Math.max(0, Math.min(t.h - 1, gy - t.y)); }
     e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) {}
@@ -1323,6 +1323,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. ' + (U ? 'Neue Versionen findet MotorWerk bei jedem Öffnen selbst.' : 'Neue Versionen kommen über Google Play.')}
 ];
 const NEWS = [
+  {v: '3.4', art: 'car', t: 'Anzeigen leichter ins Dashboard holen', p: 'Im Dashboard reagiert jetzt die ganze Zeile einer Anzeige, nicht mehr nur der kleine Griff links: antippen setzt sie auf die Seite, nach rechts ziehen legt sie auf ein bestimmtes Feld. Die Zeilen sind außerdem etwas höher.'},
   {v: '3.3', art: 'car', t: 'Neue Seitenart: Quer', p: 'Eine Seite kann jetzt ein einziges Instrument sein: oben ein schräges Leuchtband über die ganze Breite, darunter ein großer Wert und bis zu vier weitere in einer Zeile. Du stellst es im Dashboard rechts unter „Seitenart“ ein und wählst die sechs Werte selbst.'},
   {v: '3.3', art: 'car', t: 'Drei neue Stile: Digital, Retro, Neon', p: 'Für Android Auto gibt es drei weitere Aussehen. Digital zeigt alles einheitlich in kühlem Weiß auf Schwarz mit rotem Marker am Wert. Retro bringt rote Leuchtbalken und gelbe Ziffern. Neon färbt die Anzeigen von Violett über Pink nach Orange. Im Dashboard wählst du den Stil jetzt über „Stil“ oben aus einer Liste, sonst in den Einstellungen unter Android Auto.'},
   {v: '3.2', art: 'car', t: 'Stil im Dashboard wählbar', p: 'Im Dashboard stehen die drei Stile jetzt nebeneinander zum Antippen: Werk klar, Cockpit, Karten. Außerdem blendet das Dashboard die Systemleisten aus, damit oben und an den Seiten nichts mehr über den Knöpfen liegt.'},

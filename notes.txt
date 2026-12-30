@@ -1,3 +1,7 @@
+MotorWerk 3.4 (nur Google Play, 103004)
+- Dashboard-Editor: ganze Zeile einer Anzeige ist Tipp- und Ziehfläche (vorher nur der 30-px-Griff); Zeilen 40 px hoch
+- Meldung von Chris: Module ließen sich nicht auswählen und nicht ziehen. Mit echten Touch-Ereignissen nachgestellt (uitest/touch1.js): in 3.3 reagierte nur der Griff
+
 MotorWerk 3.3 (nur Google Play, 103003)
 - Neues Aussehen für Android Auto: Digital (einfarbig kühles Weiß, roter Marker, flache Felder), wählbar im Dashboard und in den Einstellungen
 - Dazu Retro (rote Leuchtbalken, gelbe Ziffern); Stilwahl im Dashboard als Liste hinter dem Knopf „Stil“

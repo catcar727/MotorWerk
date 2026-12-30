@@ -390,8 +390,8 @@ body.dash-on{overflow:hidden}
 .d-tray,.d-side{flex:none;width:21%;max-width:190px;min-width:118px;display:flex;flex-direction:column;min-height:0}
 .d-h{font-size:10px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--tx2);margin:4px 0 8px}
 .d-list{flex:1;overflow-y:auto;touch-action:pan-y;padding-right:2px}
-.d-chip{display:flex;align-items:center;gap:6px;border:1px solid var(--line2);border-radius:10px;padding:0 8px 0 0;margin-bottom:5px;font-size:12.5px;min-height:34px}
-.d-chip i{font-style:normal;color:var(--tx2);width:30px;height:34px;display:flex;align-items:center;justify-content:center;touch-action:none;flex:none;font-size:16px}
+.d-chip{display:flex;align-items:center;gap:6px;border:1px solid var(--line2);border-radius:10px;padding:0 8px 0 0;margin-bottom:5px;font-size:12.5px;min-height:40px;touch-action:pan-y}
+.d-chip i{font-style:normal;color:var(--tx2);width:34px;height:40px;display:flex;align-items:center;justify-content:center;touch-action:none;flex:none;font-size:16px}
 .d-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .d-chip.used{border-color:var(--line);color:var(--mu)}.d-chip.off span{opacity:.45}
 .d-chip.drag{border-color:var(--acc)}
