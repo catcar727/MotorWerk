@@ -138,10 +138,36 @@ public final class GaugeRenderer {
     // ---------------------------------------------------------------- Aussehen
     private Typeface valTf;
     private boolean glow;
+    /** Einfarbige Stile: feste Wertfarbe (0 = Farben je Anzeige) und Farbe des Markers am Wert (0 = keiner). */
+    private int uni, mark;
+    /** Erzwungene Farbregel (null = wie eingestellt). */
+    private String force;
+    private final Typeface mono = Typeface.create("monospace", Typeface.BOLD);
+
+    private void tones(boolean night, int tx, int tx2, int mu, int dim, int line) {
+        TX = night ? mix(0xff000000, tx, 0.72) : tx; TX2 = night ? mix(0xff000000, tx2, 0.72) : tx2; MU = night ? mix(0xff000000, mu, 0.8) : mu;
+        DIM = night ? mix(0xff000000, dim, 0.85) : dim; LINE = night ? mix(0xff000000, line, 0.85) : line;
+    }
 
     private void setTheme(String theme, boolean night) {
-        valTf = light; glow = false;
-        if ("cockpit".equals(theme)) {
+        valTf = light; glow = false; uni = 0; mark = 0; force = null;
+        if ("digital".equals(theme)) {
+            // rein digital: kühles Weiß auf Schwarz, feine Linien, roter Marker am Wert
+            uni = 0xffe6ebf2; mark = 0xffe0322f;
+            tones(night, 0xffffffff, 0xffaab2be, 0xff7b8490, 0xff20242b, 0xff2e333b);
+        } else if ("bernstein".equals(theme)) {
+            // warme Instrumentenbeleuchtung: alles in Orange, weicher Schein
+            uni = 0xffff7a1a; mark = 0xfffff1dc; glow = true; valTf = reg;
+            tones(night, 0xffffc48a, 0xffd9853f, 0xff9a5a28, 0xff2b1708, 0xff40230f);
+        } else if ("retro".equals(theme)) {
+            // Leuchtanzeigen der Achtziger: rote Balken, gelbe Ziffern in fester Breite
+            uni = 0xffff2b1c; mark = 0xffffd633; valTf = mono;
+            tones(night, 0xffffd633, 0xffd4452f, 0xff93301f, 0xff2c0b07, 0xff53160f);
+        } else if ("renn".equals(theme)) {
+            // Rennsport: kräftige Ampelfarben, fette Ziffern, Kachel mit Farbkante
+            force = "ampel"; valTf = bold;
+            tones(night, 0xffffffff, 0xffd0d3d8, 0xff8a8f97, 0xff2a2d33, 0xff3a3e46);
+        } else if ("cockpit".equals(theme)) {
             valTf = med; glow = true;
             TX2 = night ? 0xff808894 : 0xffb8c2d0; MU = night ? 0xff5d646e : 0xff8a94a3; DIM = night ? 0xff1c2128 : 0xff262d37; LINE = night ? 0xff2a3038 : 0xff39404a;
         } else if ("karten".equals(theme)) {
@@ -157,7 +183,30 @@ public final class GaugeRenderer {
 
     /** Hintergrund einer Anzeige je nach Aussehen: Cockpit = Instrument mit Tiefe, Karten = Kachel. */
     private void plate(Canvas c, String theme, Prefs.Tile t, float x, float y, float w, float h, float dp) {
-        if ("karten".equals(theme)) {
+        if ("retro".equals(theme)) {
+            p.setStyle(Paint.Style.FILL); p.setColor(0xff070202); rr(c, x + 6 * dp, y + 6 * dp, x + w - 6 * dp, y + h - 6 * dp, 3 * dp);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.6f * dp); p.setColor(LINE); rr(c, x + 6 * dp, y + 6 * dp, x + w - 6 * dp, y + h - 6 * dp, 3 * dp);
+        } else if ("renn".equals(theme)) {
+            p.setStyle(Paint.Style.FILL); p.setColor(nightNow ? 0xff0d0e10 : 0xff121317); rr(c, x + 5 * dp, y + 5 * dp, x + w - 5 * dp, y + h - 5 * dp, 8 * dp);
+            p.setColor(nt(0xffe0322f)); rr(c, x + 13 * dp, y + 5 * dp, x + w - 13 * dp, y + 9 * dp, 1 * dp);
+        } else if ("bernstein".equals(theme)) {
+            if (round(t.style == null ? "bogen" : t.style)) {
+                float s = Math.min(w, h) * 0.95f;
+                p.setStyle(Paint.Style.FILL); p.setColor(0xff0b0603); c.drawCircle(x + w / 2, y + h / 2 + s * 0.02f, s * 0.515f, p);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.4f * dp); p.setColor(LINE); c.drawCircle(x + w / 2, y + h / 2 + s * 0.02f, s * 0.515f, p);
+            }
+        } else if ("digital".equals(theme)) {
+            // flaches Feld mit feiner Linie oben und unten, in der Mitte heller
+            float l = x + 6 * dp, r = x + w - 6 * dp, tp = y + 6 * dp, bt = y + h - 6 * dp;
+            p.setStyle(Paint.Style.FILL); p.setColor(0xff06080b); rr(c, l, tp, r, bt, 5 * dp);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(1.2f * dp);
+            for (int k = 0; k < 2; k++) {
+                float ly = k == 0 ? tp : bt;
+                p.setColor(LINE); c.drawLine(l + 4 * dp, ly, r - 4 * dp, ly, p);
+                p.setColor(nightNow ? 0xff5a6069 : 0xff8f98a5); c.drawLine(l + (r - l) * 0.3f, ly, l + (r - l) * 0.7f, ly, p);
+            }
+            p.setStrokeCap(Paint.Cap.ROUND);
+        } else if ("karten".equals(theme)) {
             p.setStyle(Paint.Style.FILL); p.setColor(nightNow ? 0xff0f1114 : 0xff15171b);
             rr(c, x + 5 * dp, y + 5 * dp, x + w - 5 * dp, y + h - 5 * dp, 20 * dp);
         } else if ("cockpit".equals(theme)) {
@@ -324,7 +373,13 @@ public final class GaugeRenderer {
             p.setColor(nt(tone(mode, pid, (f0 + f1) / 2, acc)));
             c.drawArc(oval, start + sweep * (float) f0 - 0.3f, sweep * (float) (f1 - f0) + 0.6f, false, p);
         }
-        if (round && frac > 0.004) {
+        if (mark != 0) {
+            if (frac > 0.004) { // Marker quer zum Bogen
+                double d = start + sweep * frac;
+                p.setStrokeWidth(Math.max(3f, sw * 0.42f)); p.setColor(nt(mark));
+                c.drawLine(ax(cx, rad - sw * 1.3f, d), ay(cy, rad - sw * 1.3f, d), ax(cx, rad + sw * 1.3f, d), ay(cy, rad + sw * 1.3f, d), p);
+            }
+        } else if (round && frac > 0.004) {
             p.setStyle(Paint.Style.FILL);
             p.setColor(nt(tone(mode, pid, 0, acc)));
             c.drawCircle(ax(cx, rad, start), ay(cy, rad, start), sw / 2, p);
@@ -344,7 +399,14 @@ public final class GaugeRenderer {
             p.setColor(nt(tone(mode, pid, (f0 + f1) / 2, acc)));
             c.drawLine(x0 + (x1 - x0) * (float) f0, y0 + (y1 - y0) * (float) f0, x0 + (x1 - x0) * (float) f1, y0 + (y1 - y0) * (float) f1, p);
         }
-        if (frac > 0.004) {
+        if (mark != 0) {
+            if (frac > 0.004) {
+                float mx = x0 + (x1 - x0) * (float) frac, my = y0 + (y1 - y0) * (float) frac, len = (float) Math.hypot(x1 - x0, y1 - y0);
+                float nx = -(y1 - y0) / len * sw * 1.1f, ny = (x1 - x0) / len * sw * 1.1f;
+                p.setStrokeWidth(Math.max(3f, sw * 0.42f)); p.setColor(nt(mark));
+                c.drawLine(mx - nx, my - ny, mx + nx, my + ny, p);
+            }
+        } else if (frac > 0.004) {
             p.setStyle(Paint.Style.FILL);
             p.setColor(nt(tone(mode, pid, 0, acc))); c.drawCircle(x0, y0, sw / 2, p);
             p.setColor(nt(tone(mode, pid, frac, acc))); c.drawCircle(x0 + (x1 - x0) * (float) frac, y0 + (y1 - y0) * (float) frac, sw / 2, p);
@@ -361,7 +423,10 @@ public final class GaugeRenderer {
         double frac = has ? Math.max(0, Math.min(1, (v - pid.min) / (pid.max - pid.min))) : 0;
         boolean warn = has && ((!Double.isNaN(pid.warnHi) && v > pid.warnHi) || (!Double.isNaN(pid.warnLo) && v < pid.warnLo));
         String mode = mode(t, pid);
-        boolean tn = !mode.equals("akzent");
+        if (uni != 0) { mode = "akzent"; acc = uni; } // einfarbiger Stil; Warnung bleibt rot
+        else if (force != null) mode = force;
+        boolean tn = mark != 0 || !mode.equals("akzent");
+        int ncol = warn ? RED : mark != 0 ? nt(mark) : nt(tone(mode, pid, frac, acc)); // Zeiger
         int col = warn ? RED : nt(tone(mode, pid, frac, acc));
         int vcol = warn ? RED : has ? TX : MU;
         String val = fmt(pid, v);
@@ -382,7 +447,7 @@ public final class GaugeRenderer {
                 oval.set(cx - rad, gy - rad, cx + rad, gy + rad);
                 p.setStrokeWidth(1.6f * dp); p.setColor(LINE);
                 c.drawArc(oval, START, SWEEP, false, p);
-                if (tn) {
+                if (tn && uni == 0) {
                     arcTone(c, cx, gy, rad - s * 0.022f, s * 0.032f, START, SWEEP, 1, mode, pid, acc, false);
                 } else if (!Double.isNaN(pid.warnHi) && pid.warnHi < pid.max) {
                     float f0 = (float) ((pid.warnHi - pid.min) / (pid.max - pid.min));
@@ -409,7 +474,7 @@ public final class GaugeRenderer {
                 }
                 double deg = START + SWEEP * frac;
                 p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(Math.max(3 * dp, s * 0.014f)); p.setColor(col);
+                p.setStrokeWidth(Math.max(3 * dp, s * 0.014f)); p.setColor(ncol);
                 c.drawLine(ax(cx, -s * 0.06f, deg), ay(gy, -s * 0.06f, deg), ax(cx, rad * 0.8f, deg), ay(gy, rad * 0.8f, deg), p);
                 p.setStyle(Paint.Style.FILL); p.setColor(TX);
                 c.drawCircle(cx, gy, s * 0.028f, p);
@@ -435,7 +500,7 @@ public final class GaugeRenderer {
                 }
                 double ang = START + SWEEP * frac;
                 p.setStrokeWidth(Math.max(3 * dp, s * 0.014f));
-                p.setColor(col);
+                p.setColor(ncol);
                 c.drawLine(cx, gy, ax(cx, rad * 0.8f, ang), ay(gy, rad * 0.8f, ang), p);
                 p.setStyle(Paint.Style.FILL);
                 p.setColor(TX);
@@ -457,7 +522,7 @@ public final class GaugeRenderer {
                 for (int i = 0; i < segs; i++) {
                     boolean hot = !Double.isNaN(pid.warnHi) && pid.min + (i + 0.5) / segs * (pid.max - pid.min) > pid.warnHi;
                     int on = tn ? nt(tone(mode, pid, (i + 0.5) / segs, acc)) : (hot || warn ? RED : acc);
-                    p.setColor(i < lit ? on : (hot ? 0xff3a1f1a : DIM));
+                    p.setColor(i < lit ? (mark != 0 && i == lit - 1 ? nt(mark) : on) : (hot ? 0xff3a1f1a : DIM));
                     c.drawArc(oval, START + i * each + gap / 2, each - gap, false, p);
                 }
                 p.setStrokeCap(Paint.Cap.ROUND);
@@ -497,7 +562,7 @@ public final class GaugeRenderer {
                 // Marke an der aktuellen Stelle
                 double deg = 180 + 180 * frac;
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.4f * dp); p.setColor(TX);
-                if (has) c.drawLine(ax(cx, rad - sw * 0.75f, deg), ay(gy, rad - sw * 0.75f, deg), ax(cx, rad + sw * 0.75f, deg), ay(gy, rad + sw * 0.75f, deg), p);
+                if (has && mark == 0) c.drawLine(ax(cx, rad - sw * 0.75f, deg), ay(gy, rad - sw * 0.75f, deg), ax(cx, rad + sw * 0.75f, deg), ay(gy, rad + sw * 0.75f, deg), p);
                 text(c, val, cx, gy - rad * 0.08f, rad * (val.length() >= 4 ? 0.44f : 0.54f), valTf, vcol);
                 text(c, pid.kurz + (unitLine.isEmpty() ? "" : " · " + unitLine), cx, gy + small * 1.5f, lab, med, TX2);
                 text(c, num(pid.max >= 2000 ? pid.min / 1000 : pid.min), cx - rad, gy + small * 1.5f, small, reg, MU);
@@ -617,7 +682,7 @@ public final class GaugeRenderer {
                 text(c, pid.kurz, cx, cy - s * 0.25f, lab, med, TX2);
                 text(c, val, cx, cy + s * 0.14f, s * (val.length() >= 5 ? 0.34f : 0.42f), valTf, vcol);
                 text(c, unitLine, cx, cy + s * 0.3f, small, reg, MU);
-                if (tn && has) {
+                if (tn && has && mark == 0) {
                     // kleiner Farbpunkt: zeigt auf einen Blick, in welchem Bereich der Wert liegt
                     p.setStyle(Paint.Style.FILL); p.setColor(col);
                     c.drawCircle(cx, cy - s * 0.25f - lab * 1.5f, Math.max(4 * dp, s * 0.018f), p);

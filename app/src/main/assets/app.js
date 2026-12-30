@@ -67,7 +67,7 @@ function placePage(pg) {
 // passt ein Feld (x, y, w, h) auf die Seite, ohne eine andere Anzeige zu überdecken?
 const fits = (pg, x, y, w, h, skip) => x >= 0 && y >= 0 && w >= 1 && h >= 1 && x + w <= COLS && y + h <= ROWS && !pg.tiles.some(t => t !== skip && x < t.x + t.w && t.x < x + w && y < t.y + t.h && t.y < y + h);
 const freeCell = (pg, w, h) => { for (let y = 0; y <= ROWS - h; y++) for (let x = 0; x <= COLS - w; x++) if (fits(pg, x, y, w, h)) return [x, y]; return null; };
-const THEMES = [['klar', 'Werk klar'], ['cockpit', 'Cockpit'], ['karten', 'Karten']];
+const THEMES = [['klar', 'Werk klar'], ['cockpit', 'Cockpit'], ['karten', 'Karten'], ['digital', 'Digital']];
 // leere Seiten verschwinden, außer der, die gerade gefüllt wird
 function prunePages() {
   const keep = PG()[holdPg];
@@ -1130,7 +1130,7 @@ function renderSettings() {
   h += '<div class="sec-t">Android Auto</div>';
   const pgs = autoPages(), pgChips = (k, cur) => '<div class="chips">' + [0, ...Array.from({length: pgs}, (_, i) => i + 1)].map(n => `<button class="chip ${cur === n ? 'on' : ''}" data-${k}="${n}">${n ? n : 'Aus'}</button>`).join('') + '</div>';
   h += row('Anzeigen im Auto', PG().reduce((n, x) => n + x.tiles.length, 0) + ' Anzeigen auf ' + pgs + (pgs === 1 ? ' Seite' : ' Seiten') + ', jede Seite frei zusammengestellt', '<button class="btn" data-act="autoEdit">Einrichten</button>');
-  h += '<div class="set col"><div class="l">Aussehen im Auto<small>Werk klar: ruhig und dünn. Cockpit: Rundinstrumente mit Tiefe. Karten: große Zahlen auf Kacheln</small></div><div class="chips">' + THEMES.map(n => `<button class="chip ${cfg.auto.theme === n[0] ? 'on' : ''}" data-ath="${n[0]}">${n[1]}</button>`).join('') + '</div></div>';
+  h += '<div class="set col"><div class="l">Aussehen im Auto<small>Werk klar: ruhig und dünn. Cockpit: Rundinstrumente mit Tiefe. Karten: große Zahlen auf Kacheln. Digital: alles in kühlem Weiß mit rotem Marker</small></div><div class="chips">' + THEMES.map(n => `<button class="chip ${cfg.auto.theme === n[0] ? 'on' : ''}" data-ath="${n[0]}">${n[1]}</button>`).join('') + '</div></div>';
   h += '<div class="set col"><div class="l">Tipp auf eine Anzeige im Auto<small>Groß zeigen: die Anzeige füllt den Bildschirm, ein zweiter Tipp führt zurück. Blättern geht dann per Wischen oder über den Pfeil</small></div><div class="chips">' + [['zoom', 'Groß zeigen'], ['seite', 'Weiterblättern']].map(n => `<button class="chip ${cfg.auto.tap === n[0] ? 'on' : ''}" data-atap="${n[0]}">${n[1]}</button>`).join('') + '</div></div>';
   h += row('Leuchtband zur Drehzahl', 'Lichtleiste oben im Autobild: beginnt bei gut einem Drittel der Schaltdrehzahl, ist bei der Schaltdrehzahl voll und blinkt darüber', sw('aBand', cfg.auto.band));
   h += '<div class="set col"><div class="l">Seite im Stand<small>Wechselt von selbst dorthin, sobald das Auto steht – zum Beispiel zu den Temperaturen</small></div>' + pgChips('sp', cfg.auto.standPage) + '</div>';
@@ -1266,6 +1266,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. ' + (U ? 'Neue Versionen findet MotorWerk bei jedem Öffnen selbst.' : 'Neue Versionen kommen über Google Play.')}
 ];
 const NEWS = [
+  {v: '3.3', art: 'car', t: 'Neuer Stil: Digital', p: 'Für Android Auto gibt es ein viertes Aussehen. Digital zeigt alle Anzeigen einheitlich in kühlem Weiß auf Schwarz, mit feinen Linien und einem roten Marker am aktuellen Wert. Warnungen bleiben rot. Du wählst es im Dashboard oben oder in den Einstellungen unter Android Auto.'},
   {v: '3.2', art: 'car', t: 'Stil im Dashboard wählbar', p: 'Im Dashboard stehen die drei Stile jetzt nebeneinander zum Antippen: Werk klar, Cockpit, Karten. Außerdem blendet das Dashboard die Systemleisten aus, damit oben und an den Seiten nichts mehr über den Knöpfen liegt.'},
   {v: '3.1', art: 'gauges', t: 'Signale wieder lesbar', p: 'Im Reiter Signale unter Fahrzeug überdeckte die Signalkarte alles andere. Das ist behoben: Karte, Erklärung und Liste stehen wieder untereinander.'},
   {v: '3.1', art: 'car', t: 'Leuchtband besser sichtbar', p: 'Das Leuchtband im Auto war bei niedrigen Drehzahlen kaum zu sehen. Jetzt sind auch die dunklen Lichter erkennbar, und das Band beginnt schon bei gut einem Drittel der Schaltdrehzahl. Für sparsames Fahren gibt es die Schaltdrehzahl 1.500.'},

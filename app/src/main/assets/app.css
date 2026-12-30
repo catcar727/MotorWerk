@@ -426,3 +426,12 @@ body.dash-on{overflow:hidden}
 .d-th{display:flex;border:1px solid var(--line2);border-radius:30px;overflow:hidden}
 .d-th button{background:none;border:0;color:var(--tx2);font:inherit;font-size:12.5px;padding:7px 13px;min-height:34px}
 .d-th button.on{background:#fff;color:#000}
+
+.dgrid.th-digital .dc::before{content:"";position:absolute;inset:3px;border-radius:4px;background:#06080b;border-top:1px solid #6d7682;border-bottom:1px solid #6d7682}
+.dgrid.th-digital .g{--acc:#e6ebf2}
+.dgrid.th-digital .g .sl.on,.dgrid.th-digital .g .spark{stroke:#e6ebf2}
+.dgrid.th-digital .g .sl.fix{stroke:transparent}
+.dgrid.th-digital .g .seg.on{stroke:#e6ebf2}
+.dgrid.th-digital .g .ndl{stroke:#e0322f}
+.dgrid.th-digital .g.warn .sl.on:not(.fix),.dgrid.th-digital .g.warn .ndl{stroke:var(--red)}
+.d-th button{padding:7px 10px}
