@@ -324,6 +324,7 @@ function updateBand() {
   b.querySelectorAll('i').forEach((e, k) => e.className = k < lit ? (frac >= 1 || k >= 13 ? 'r' : k >= 8 ? 'a' : 'g') : '');
 }
 function updateGauges() {
+  updateQuer();
   $$('.g[data-id]').forEach(g => {
     const p = catById[g.dataset.id], v = live[g.dataset.id];
     const has = v != null;
@@ -395,7 +396,37 @@ function tileSheet(i) {
 let dashOpen = false, dSel = -1, dThOpen = false;
 const carAspect = () => { const a = N && N.carAspect ? +N.carAspect() : 0; return a > 1.2 && a < 4 ? a : 1.93; };
 // eine Seite als Raster; cls 'pv' = Vorschau in Live, 'ed' = bearbeitbar
+// Seitenart „Quer“: erster Wert als Leuchtband über die Breite, zweiter groß, bis zu vier in einer Zeile
+const QPLACE = ['Leuchtband oben', 'Großer Wert', 'Zeile unten 1', 'Zeile unten 2', 'Zeile unten 3', 'Zeile unten 4'];
+function qColor(t, p, f) {
+  const th = cfg.auto.theme;
+  if (th === 'digital') return '#e6ebf2'; if (th === 'retro') return '#ff2b1c';
+  RAMP = th === 'abendrot'; const c = tone(RAMP ? 'ampel' : toneMode(t, p), p, f); RAMP = false; return c;
+}
+function pageQuer(pg, pi, cls) {
+  const ed = cls === 'ed', T = pg.tiles, P = i => T[i] && catById[T[i].id];
+  const sl = (i, inner) => `<div class="q-s q${Math.min(i, 2)}${ed && i === dSel ? ' sel' : ''}${T[i] ? '' : ' leer'}" data-qs="${i}"${T[i] ? ` data-qid="${T[i].id}"` : ''}>${inner}</div>`;
+  let band = ''; const p0 = P(0);
+  for (let k = 0; k < 40; k++) band += `<i data-f="${(k + .5) / 40}"${p0 ? ` style="--c:${qColor(T[0], p0, (k + .5) / 40)}"` : ''}></i>`;
+  let h = `<div class="dgrid qr ${cls} th-${cfg.auto.theme}" data-pg="${pi}" style="aspect-ratio:${carAspect()}"><div class="q">`;
+  h += sl(0, `<div class="q-band">${band}</div><div class="q-bl">${p0 ? esc(p0.k || p0.n) + ' · <b class="q-v">–</b> ' + esc(p0.u) : (ed ? 'Leuchtband: Wert wählen' : '')}</div>`);
+  const p1 = P(1);
+  h += sl(1, p1 ? `<b class="q-v">–</b><small>${esc(p1.u)}</small>` : (ed ? '<em>Großer Wert</em>' : ''));
+  h += '<div class="q-row">';
+  for (let i = 2; i < 6; i++) { const q = P(i); if (!q && !ed) continue; h += sl(i, q ? `<small>${esc(q.k || q.n)}${q.u ? ' · ' + esc(q.u) : ''}</small><b class="q-v">–</b>` : '<em>+</em>'); }
+  return h + '</div></div></div>';
+}
+function updateQuer() {
+  $$('.dgrid.qr .q-s[data-qid]').forEach(el => {
+    const p = catById[el.dataset.qid]; if (!p) return; const v = live[el.dataset.qid], has = v != null;
+    const frac = has ? Math.max(0, Math.min(1, (v - p.min) / (p.max - p.min))) : 0;
+    const b = el.querySelector('.q-v'); if (b) { const tx = has ? de(v, p.d) : '–'; if (b.textContent !== tx) b.textContent = tx; }
+    el.classList.toggle('warn', has && ((p.hi != null && v > p.hi) || (p.lo != null && v < p.lo)));
+    el.querySelectorAll('.q-band i').forEach(i => i.classList.toggle('on', has && +i.dataset.f <= frac));
+  });
+}
 function pageGrid(pg, pi, cls) {
+  if (pg.layout === 'quer') return pageQuer(pg, pi, cls);
   let h = `<div class="dgrid ${cls} th-${cfg.auto.theme}" data-pg="${pi}" style="aspect-ratio:${carAspect()}">`;
   if (cls === 'ed') for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) h += `<i class="dbg" style="grid-column:${x + 1};grid-row:${y + 1}"></i>`;
   RAMP = cfg.auto.theme === 'abendrot';
@@ -424,16 +455,19 @@ function renderDash() {
   const rows = cat.slice().sort((a, b) => ((b.sup === true) - (a.sup === true)));
   const sc = $('#dTray') ? $('#dTray').scrollTop : 0;
   const t = pg.tiles[dSel], c = t && catById[t.id], sty = Object.fromEntries(STYLES);
-  const sizes = [[1, 1], [2, 1], [1, 2], [2, 2], [4, 1], [4, 2]];
+  const sizes = [[1, 1], [2, 1], [1, 2], [2, 2], [4, 1], [4, 2]], qr = pg.layout === 'quer';
+  const lay = `<div class="d-l">Seitenart</div><div class="d-sz"><button class="chip${qr ? '' : ' on'}" data-dact="lay" data-lay="raster">Raster</button><button class="chip${qr ? ' on' : ''}" data-dact="lay" data-lay="quer">Quer</button></div>`;
   let h = `<div class="d-tray"><div class="d-h">Anzeigen</div><div class="d-list" id="dTray">` +
     rows.map(p => `<div class="d-chip${used.has(p.id) ? ' used' : ''}${known && p.sup === false ? ' off' : ''}" data-add="${p.id}"><i data-drag="new">⠿</i><span>${esc(p.k || p.n)}</span></div>`).join('') + '</div></div>';
   h += `<div class="d-main"><div class="d-top"><b>Seite ${curPg + 1} <small>von ${PG().length}</small></b><button class="chip d-thb" data-dact="thmenu">Stil: ${Object.fromEntries(THEMES)[cfg.auto.theme] || 'Werk klar'} ▾</button>${dThOpen ? `<div class="d-thm">${THEMES.map(x => `<button class="${cfg.auto.theme === x[0] ? 'on' : ''}" data-dact="th" data-dth="${x[0]}">${x[1]}</button>`).join('')}</div>` : ''}<button class="btn solid" data-dact="done">Fertig</button></div>` +
     `<div class="d-stage" id="dStage">${pageGrid(pg, curPg, 'ed')}</div>` +
     `<div class="d-pages" id="dPages">` + PG().map((q, k) => `<div class="d-pg${k === curPg ? ' on' : ''}" data-dpg="${k}" data-drag="page"><em>${k + 1}</em>${q.tiles.map(x => `<u style="grid-column:${x.x + 1}/span ${x.w};grid-row:${x.y + 1}/span ${x.h}"></u>`).join('')}</div>`).join('') +
     `<button class="d-add" data-dact="addPage">+</button>${PG().length > 1 ? '<button class="d-del" data-dact="delPage">Seite löschen</button>' : ''}</div></div>`;
-  h += '<div class="d-side">' + (t && c ? `<div class="d-h">${esc(c.k || c.n)}</div><button class="chip" data-dact="style">${sty[t.s] || 'Bogen'} ›</button><div class="d-l">Größe</div><div class="d-sz">` +
+  if (qr) h += '<div class="d-side">' + (t && c ? `<div class="d-h">${esc(c.k || c.n)}</div><div class="d-l">${QPLACE[dSel] || ''}</div><div class="d-sz"><button class="chip" data-dact="qmove" data-qd="-1">◂ Platz davor</button><button class="chip" data-dact="qmove" data-qd="1">Platz danach ▸</button></div><button class="chip" data-dact="remove">Entfernen</button>` :
+    '<div class="d-h">Seite Quer</div><p>Links eine Anzeige antippen: Sie kommt auf den nächsten freien Platz. Reihenfolge: Leuchtband, großer Wert, dann die Zeile unten.</p><p>Einen Platz antippen, um ihn zu tauschen oder zu leeren.</p>') + lay + '</div>';
+  else h += '<div class="d-side">' + (t && c ? `<div class="d-h">${esc(c.k || c.n)}</div><button class="chip" data-dact="style">${sty[t.s] || 'Bogen'} ›</button><div class="d-l">Größe</div><div class="d-sz">` +
     sizes.map(z => `<button class="chip${t.w === z[0] && t.h === z[1] ? ' on' : ''}" data-dsz="${z[0]},${z[1]}">${z[0] === 4 && z[1] === 2 ? 'Ganze Seite' : z[0] + ' × ' + z[1]}</button>`).join('') + '</div><button class="chip" data-dact="remove">Entfernen</button>' :
-    '<div class="d-h">So geht’s</div><p>Anzeige links am Griff ⠿ ins Raster ziehen oder antippen.</p><p>Im Raster: antippen zum Auswählen, ziehen zum Verschieben, am Punkt größer ziehen.</p><p>Auf eine andere Seite: unten auf die Seite ziehen.</p>') + '</div>';
+    '<div class="d-h">So geht’s</div><p>Anzeige links am Griff ⠿ ins Raster ziehen oder antippen.</p><p>Im Raster: antippen zum Auswählen, ziehen zum Verschieben, am Punkt größer ziehen.</p><p>Auf eine andere Seite: unten auf die Seite ziehen.</p>' + lay) + '</div>';
   $('#dash').innerHTML = h;
   if ($('#dTray')) $('#dTray').scrollTop = sc;
   updateGauges();
@@ -441,6 +475,12 @@ function renderDash() {
 // eine Anzeige neu auf die Seite setzen: erst möglichst groß, sonst ein Feld
 function dashAdd(id, at) {
   const pg = PG()[curPg], def = id === 'ZH' || id[0] === 'X' ? 'zahl' : 'bogen';
+  if (pg.layout === 'quer') {
+    if (pg.tiles.some(q => q.id === id)) return toast('Diese Anzeige ist schon auf der Seite');
+    if (pg.tiles[dSel]) pg.tiles[dSel].id = id;
+    else { if (pg.tiles.length >= 6) return toast('Alle sechs Plätze sind belegt. Tippe einen Platz an, um ihn zu tauschen'); pg.tiles.push({id, s: def}); }
+    pg.tiles.forEach(q => delete q.x); placePage(pg); dSel = -1; saveCfg(); return renderDash();
+  }
   let x, y, w = 1, h = 1;
   if (at) { [x, y] = at; if (!fits(pg, x, y, 1, 1)) return toast('Dieses Feld ist belegt'); }
   else { const f = !pg.tiles.length ? (w = 2, h = 2, [0, 0]) : freeCell(pg, 2, 1) && (w = 2, freeCell(pg, 2, 1)) || freeCell(pg, 1, 1); if (!f) return toast('Die Seite ist voll. Mach eine Anzeige kleiner oder nimm eine neue Seite'); [x, y] = f; }
@@ -506,7 +546,9 @@ function dashAdd(id, at) {
     // auf eine Seite unten gezogen: Anzeige wandert dorthin
     const over = document.elementFromPoint(q.x, q.y), thumb = over && over.closest('.d-pg');
     if (thumb && q.kind === 'move' && +thumb.dataset.dpg !== curPg) {
-      const t = pg.tiles[q.i], dst = PG()[+thumb.dataset.dpg]; let f = freeCell(dst, t.w, t.h), w = t.w, h = t.h;
+      const t = pg.tiles[q.i], dst = PG()[+thumb.dataset.dpg];
+      if (dst.layout === 'quer') return toast('Auf eine Quer-Seite setzt du Anzeigen direkt dort');
+      let f = freeCell(dst, t.w, t.h), w = t.w, h = t.h;
       if (!f) { f = freeCell(dst, 1, 1); w = h = 1; }
       if (!f) return toast('Seite ' + (+thumb.dataset.dpg + 1) + ' ist voll');
       pg.tiles.splice(q.i, 1); dst.tiles.push(Object.assign(t, {x: f[0], y: f[1], w, h})); dSel = -1; saveCfg(); toast('Auf Seite ' + (+thumb.dataset.dpg + 1) + ' verschoben'); return renderDash();
@@ -521,8 +563,16 @@ function dashAdd(id, at) {
   };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   el.addEventListener('click', e => {
+    const qs = e.target.closest('.dgrid.ed .q-s');
+    if (qs) { const i = +qs.dataset.qs; dSel = dSel === i || !PG()[curPg].tiles[i] ? -1 : i; return renderDash(); }
     const b = e.target.closest('[data-dact],[data-dsz]'); if (!b) return;
     const pg = PG()[curPg], t = pg.tiles[dSel], a = b.dataset.dact;
+    if (a === 'lay') {
+      if (b.dataset.lay === pg.layout || (b.dataset.lay === 'raster' && pg.layout !== 'quer')) return;
+      if (b.dataset.lay === 'quer' && pg.tiles.length > 6) return toast('Quer hat sechs Plätze. Nimm zuerst Anzeigen von der Seite');
+      pg.layout = b.dataset.lay; pg.tiles.forEach(q => delete q.x); placePage(pg); dSel = -1; saveCfg(); return renderDash();
+    }
+    if (a === 'qmove' && t) { const j = dSel + (+b.dataset.qd); if (j < 0 || j >= pg.tiles.length) return; pg.tiles[dSel] = pg.tiles[j]; pg.tiles[j] = t; dSel = j; saveCfg(); return renderDash(); }
     if (b.dataset.dsz && t) { const [w, h] = b.dataset.dsz.split(',').map(Number); let x = Math.min(t.x, COLS - w), y = Math.min(t.y, ROWS - h); if (!fits(pg, x, y, w, h, t)) { const sv = pg.tiles.splice(dSel, 1)[0], f = freeCell(pg, w, h); pg.tiles.splice(dSel, 0, sv); if (!f) return toast('Dafür ist auf der Seite kein Platz frei'); [x, y] = f; } Object.assign(t, {x, y, w, h}); saveCfg(); return renderDash(); }
     if (a === 'done') return closeDash();
     if (a === 'thmenu') { dThOpen = !dThOpen; return renderDash(); }
@@ -548,7 +598,7 @@ function moveTile(fp, fi, tp, ti) {
   ti = Math.max(0, Math.min(ti, L.length));
   if (au && L.length >= 4 && ti > 3) ti = 3;
   L.splice(ti, 0, t);
-  if (au) for (let k = tp; k < P.length; k++) if (P[k].tiles.length > 4) { const o = P[k].tiles.pop(); if (k + 1 >= P.length) P.push({tiles: [], layout: 'raster'}); P[k + 1].tiles.unshift(o); }
+  if (au) for (let k = tp; k < P.length; k++) if (P[k].layout !== 'quer' && P[k].tiles.length > 4) { const o = P[k].tiles.pop(); if (k + 1 >= P.length) P.push({tiles: [], layout: 'raster'}); P[k + 1].tiles.unshift(o); }
   holdPg = -1; if (au) prunePages(); saveCfg(); renderGauges();
 }
 function movePage(from, to) {
@@ -1273,6 +1323,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. ' + (U ? 'Neue Versionen findet MotorWerk bei jedem Öffnen selbst.' : 'Neue Versionen kommen über Google Play.')}
 ];
 const NEWS = [
+  {v: '3.3', art: 'car', t: 'Neue Seitenart: Quer', p: 'Eine Seite kann jetzt ein einziges Instrument sein: oben ein schräges Leuchtband über die ganze Breite, darunter ein großer Wert und bis zu vier weitere in einer Zeile. Du stellst es im Dashboard rechts unter „Seitenart“ ein und wählst die sechs Werte selbst.'},
   {v: '3.3', art: 'car', t: 'Drei neue Stile: Digital, Retro, Neon', p: 'Für Android Auto gibt es drei weitere Aussehen. Digital zeigt alles einheitlich in kühlem Weiß auf Schwarz mit rotem Marker am Wert. Retro bringt rote Leuchtbalken und gelbe Ziffern. Neon färbt die Anzeigen von Violett über Pink nach Orange. Im Dashboard wählst du den Stil jetzt über „Stil“ oben aus einer Liste, sonst in den Einstellungen unter Android Auto.'},
   {v: '3.2', art: 'car', t: 'Stil im Dashboard wählbar', p: 'Im Dashboard stehen die drei Stile jetzt nebeneinander zum Antippen: Werk klar, Cockpit, Karten. Außerdem blendet das Dashboard die Systemleisten aus, damit oben und an den Seiten nichts mehr über den Knöpfen liegt.'},
   {v: '3.1', art: 'gauges', t: 'Signale wieder lesbar', p: 'Im Reiter Signale unter Fahrzeug überdeckte die Signalkarte alles andere. Das ist behoben: Karte, Erklärung und Liste stehen wieder untereinander.'},

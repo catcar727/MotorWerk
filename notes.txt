@@ -1,6 +1,7 @@
 MotorWerk 3.3 (nur Google Play, 103003)
 - Neues Aussehen für Android Auto: Digital (einfarbig kühles Weiß, roter Marker, flache Felder), wählbar im Dashboard und in den Einstellungen
 - Dazu Retro (rote Leuchtbalken, gelbe Ziffern); Stilwahl im Dashboard als Liste hinter dem Knopf „Stil“
+- Neue Seitenart Quer (layout quer): Kachel 0 = Leuchtband, 1 = großer Wert, 2–5 = Zeile unten; im Dashboard rechts unter Seitenart. Im Zeichner auch „mitte“ vorbereitet, nicht wählbar
 - Dazu Neon (intern abendrot: Verlauf Violett, Pink, Orange)
 - Im Zeichner vorbereitet, aber noch nicht wählbar (nur Entwürfe für Chris): bernstein, renn, polar, terminal, hell, edel
 
