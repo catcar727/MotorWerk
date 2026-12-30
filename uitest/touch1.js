@@ -35,7 +35,7 @@ const { chromium } = require('playwright'); const path = require('path');
   await drag('.d-x', '.d-x'); await eq('Raster: Löschen-Knopf', '');
   // Quer
   await p.evaluate(() => document.querySelector('[data-lay="quer"]').scrollIntoView()); await p.screenshot({path: path.join(__dirname, 'out', 't6.png')}); await drag('[data-lay="quer"]', '[data-lay="quer"]');
-  await drag('[data-add="0D"] span', '[data-qs="1"]'); await eq('Quer: großer Wert zuerst', '0D#1');
+  await drag('[data-add="0D"] span', '[data-qs="1"]'); await eq('Quer: Zeile zuerst', '0D#1');
   await drag('[data-add="0C"] span', '[data-qs="0"]'); await drag('[data-add="05"] span', '[data-qs="4"]'); await eq('Quer: Band und Platz 4', '05#4 0C#0 0D#1');
   await drag('[data-qs="0"]', '[data-qs="1"]'); await eq('Quer: tauschen', '05#4 0C#1 0D#0');
   await drag('[data-qs="4"]', '[data-qs="2"]'); await eq('Quer: auf leeren Platz', '05#2 0C#1 0D#0');
@@ -46,6 +46,8 @@ const { chromium } = require('playwright'); const path = require('path');
   await drag('[data-qs="1"]', '[data-qs="1"]'); await p.screenshot({path: path.join(__dirname, 'out', 't5_quer_auswahl.png')});
   await drag('.d-x', '.d-x'); await eq('Quer: Löschen-Knopf', '0D#0');
   await drag('[data-qs="0"]', '.d-pg[data-dpg="0"]'); console.log('Seite 1:', await p.evaluate(() => PG()[0].tiles.length), '| Quer:', await tiles());
+  await p.evaluate(() => { const g = PG()[curPg]; if (g.layout !== 'quer') { PG().push({tiles: [], layout: 'quer'}); curPg = PG().length - 1; } else g.tiles = []; renderDash(); });
+  await drag('[data-add="0D"] span', '[data-qs="1"]'); await eq('Liste: steil nach unten ziehen', '0D#1');
   const s0 = await p.evaluate(() => document.querySelector('#dTray').scrollTop), sb = await box('[data-add="11"] span');
   await gesture(sb[0], sb[1], sb[0], sb[1] - 100); const s1 = await p.evaluate(() => document.querySelector('#dTray').scrollTop); if (s1 <= s0) bad++; console.log('Liste schieben', s0, s1);
   console.log('Falsch:', bad, 'Fehler:', errs); await b.close();

@@ -1,3 +1,7 @@
+MotorWerk 3.6 (nur Google Play, 103006)
+- Quer-Seite: Wert des Leuchtbands (Platz 0) steht immer groß in der Mitte, eigener Platz dafür entfällt; Plätze 1–5 = Zeile unten (alter großer Wert, q 1, rückt nach unten links)
+- Liste im Dashboard: eigenes Schieben; schräges Ziehen, kurzes Halten oder Verlassen der Liste startet das Ziehen (vorher hat der Browser steile Züge als Scrollen geschluckt)
+
 MotorWerk 3.5 (nur Google Play, 103005)
 - Dashboard-Editor: Quer-Seiten mit festen Plätzen (tile.q 0–5, auch lückenhaft); hineinziehen, tauschen, ersetzen, auf andere Seiten
 - Raster: neue Anzeige auf belegtem Feld halbiert die vorhandene, 1×1 wird ersetzt

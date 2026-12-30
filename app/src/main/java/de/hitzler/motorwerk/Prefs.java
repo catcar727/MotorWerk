@@ -36,7 +36,7 @@ public final class Prefs {
         try { new JSONObject(json); sp(c).edit().putString("cfg", json).apply(); } catch (Exception ignored) {}
     }
 
-    public static class Tile { public String id, style, color; /** Platz im Raster der Seite (4 Spalten, 2 Zeilen); w = 0: noch nicht gesetzt. */ public int x, y, w, h; /** Platz auf einer Quer-Seite (0 Leuchtband, 1 großer Wert, 2–5 Zeile unten); -1: noch keiner. */ public int q = -1; }
+    public static class Tile { public String id, style, color; /** Platz im Raster der Seite (4 Spalten, 2 Zeilen); w = 0: noch nicht gesetzt. */ public int x, y, w, h; /** Platz auf einer Quer-Seite (0 Leuchtband mit großem Wert, 1–5 Zeile unten); -1: noch keiner. */ public int q = -1; }
 
     public static List<Tile> tiles(JSONObject cfg) { return tiles(cfg.optJSONArray("tiles")); }
 

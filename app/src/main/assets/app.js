@@ -396,8 +396,8 @@ function tileSheet(i) {
 let dashOpen = false, dSel = -1, dThOpen = false;
 const carAspect = () => { const a = N && N.carAspect ? +N.carAspect() : 0; return a > 1.2 && a < 4 ? a : 1.93; };
 // eine Seite als Raster; cls 'pv' = Vorschau in Live, 'ed' = bearbeitbar
-// Seitenart „Quer“: erster Wert als Leuchtband über die Breite, zweiter groß, bis zu vier in einer Zeile
-const QPLACE = ['Leuchtband oben', 'Großer Wert', 'Zeile unten 1', 'Zeile unten 2', 'Zeile unten 3', 'Zeile unten 4'];
+// Seitenart „Quer“: Platz 0 als Leuchtband über die Breite und zugleich groß in der Mitte, Plätze 1–5 in der Zeile unten
+const QPLACE = ['Leuchtband und großer Wert', 'Zeile unten 1', 'Zeile unten 2', 'Zeile unten 3', 'Zeile unten 4', 'Zeile unten 5'];
 function qColor(t, p, f) {
   const th = cfg.auto.theme;
   if (th === 'digital') return '#e6ebf2'; if (th === 'retro') return '#ff2b1c';
@@ -414,15 +414,13 @@ const BIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 const delBtn = '<button class="d-x" data-dact="remove" aria-label="Löschen">' + BIN + '</button>';
 function pageQuer(pg, pi, cls) {
   const ed = cls === 'ed', T = qSlots(pg), P = i => T[i] && catById[T[i].id];
-  const sl = (i, inner) => `<div class="q-s q${Math.min(i, 2)}${ed && T[i] && pg.tiles.indexOf(T[i]) === dSel ? ' sel' : ''}${T[i] ? '' : ' leer'}" data-qs="${i}"${T[i] ? ` data-qid="${T[i].id}" data-i="${pg.tiles.indexOf(T[i])}"` : ''}>${inner}${ed && T[i] && pg.tiles.indexOf(T[i]) === dSel ? delBtn : ''}</div>`;
+  const sl = (i, inner) => `<div class="q-s q${Math.min(i, 1)}${ed && T[i] && pg.tiles.indexOf(T[i]) === dSel ? ' sel' : ''}${T[i] ? '' : ' leer'}" data-qs="${i}"${T[i] ? ` data-qid="${T[i].id}" data-i="${pg.tiles.indexOf(T[i])}"` : ''}>${inner}${ed && T[i] && pg.tiles.indexOf(T[i]) === dSel ? delBtn : ''}</div>`;
   let band = ''; const p0 = P(0);
   for (let k = 0; k < 40; k++) band += `<i data-f="${(k + .5) / 40}"${p0 ? ` style="--c:${qColor(T[0], p0, (k + .5) / 40)}"` : ''}></i>`;
   let h = `<div class="dgrid qr ${cls} th-${cfg.auto.theme}" data-pg="${pi}" style="aspect-ratio:${carAspect()}"><div class="q">`;
-  h += sl(0, `<div class="q-band">${band}</div><div class="q-bl">${p0 ? esc(p0.k || p0.n) + ' · <b class="q-v">–</b> ' + esc(p0.u) : (ed ? 'Leuchtband: Anzeige hierher ziehen' : '')}</div>`);
-  const p1 = P(1);
-  h += sl(1, p1 ? `<b class="q-v">–</b><small>${esc(p1.u)}</small>` : (ed ? '<em>Großer Wert</em>' : ''));
+  h += sl(0, `<div class="q-band">${band}</div><div class="q-big">${p0 ? `<b class="q-v">–</b><small>${esc(p0.k || p0.n)}${p0.u ? ' · ' + esc(p0.u) : ''}</small>` : (ed ? '<em>Anzeige hierher ziehen</em>' : '')}</div>`);
   h += '<div class="q-row">';
-  for (let i = 2; i < 6; i++) { const q = P(i); if (!q && !ed) continue; h += sl(i, q ? `<small>${esc(q.k || q.n)}${q.u ? ' · ' + esc(q.u) : ''}</small><b class="q-v">–</b>` : '<em>+</em>'); }
+  for (let i = 1; i < 6; i++) { const q = P(i); if (!q && !ed) continue; h += sl(i, q ? `<small>${esc(q.k || q.n)}${q.u ? ' · ' + esc(q.u) : ''}</small><b class="q-v">–</b>` : '<em>+</em>'); }
   return h + '</div></div></div>';
 }
 function updateQuer() {
@@ -470,10 +468,10 @@ function renderDash() {
     rows.map(p => `<div class="d-chip${used.has(p.id) ? ' used' : ''}${known && p.sup === false ? ' off' : ''}" data-add="${p.id}" data-drag="new"><i>⠿</i><span>${esc(p.k || p.n)}</span></div>`).join('') + '</div></div>';
   h += `<div class="d-main"><div class="d-top"><b>Seite ${curPg + 1} <small>von ${PG().length}</small></b><button class="chip d-thb" data-dact="thmenu">Stil: ${Object.fromEntries(THEMES)[cfg.auto.theme] || 'Werk klar'} ▾</button>${dThOpen ? `<div class="d-thm">${THEMES.map(x => `<button class="${cfg.auto.theme === x[0] ? 'on' : ''}" data-dact="th" data-dth="${x[0]}">${x[1]}</button>`).join('')}</div>` : ''}<button class="btn solid" data-dact="done">Fertig</button></div>` +
     `<div class="d-stage" id="dStage">${pageGrid(pg, curPg, 'ed')}</div>` +
-    `<div class="d-pages" id="dPages">` + PG().map((q, k) => `<div class="d-pg${k === curPg ? ' on' : ''}${q.layout === 'quer' ? ' qr' : ''}" data-dpg="${k}" data-drag="page"><em>${k + 1}</em>${q.layout === 'quer' ? qSlots(q).map((x, z) => x ? `<u style="grid-area:${z === 0 ? '1/1/2/5' : z === 1 ? '2/2/3/4' : '3/' + (z - 1) + '/4/' + z}"></u>` : '').join('') : q.tiles.map(x => `<u style="grid-column:${x.x + 1}/span ${x.w};grid-row:${x.y + 1}/span ${x.h}"></u>`).join('')}</div>`).join('') +
+    `<div class="d-pages" id="dPages">` + PG().map((q, k) => `<div class="d-pg${k === curPg ? ' on' : ''}${q.layout === 'quer' ? ' qr' : ''}" data-dpg="${k}" data-drag="page"><em>${k + 1}</em>${q.layout === 'quer' ? qSlots(q).map((x, z) => x ? `<u style="grid-area:${z === 0 ? '1/1/2/6' : '2/' + z + '/3/' + (z + 1)}"></u>` : '').join('') : q.tiles.map(x => `<u style="grid-column:${x.x + 1}/span ${x.w};grid-row:${x.y + 1}/span ${x.h}"></u>`).join('')}</div>`).join('') +
     `<button class="d-add" data-dact="addPage">+</button>${PG().length > 1 ? '<button class="d-del" data-dact="delPage">Seite löschen</button>' : ''}</div></div>`;
-  if (qr) h += '<div class="d-side">' + (t && c ? `<div class="d-h">${esc(c.k || c.n)}</div><div class="d-l">${QPLACE[dSel] || ''}</div><p>Ziehen: auf einen anderen Platz, auf eine Seite unten oder in den Mülleimer.</p><button class="chip" data-dact="remove">Löschen</button>` :
-    '<div class="d-h">Seite Quer</div><p>Anzeige von links auf den gewünschten Platz ziehen. Ist er belegt, wird sie ersetzt.</p><p>Zum Löschen antippen oder herausziehen.</p>') + lay + '</div>';
+  if (qr) h += '<div class="d-side">' + (t && c ? `<div class="d-h">${esc(c.k || c.n)}</div><div class="d-l">${QPLACE[t.q] || ''}</div><p>Ziehen: auf einen anderen Platz, auf eine Seite unten oder in den Mülleimer.</p><button class="chip" data-dact="remove">Löschen</button>` :
+    '<div class="d-h">Seite Quer</div><p>Oben: Leuchtband, der Wert dazu steht automatisch groß darunter. Unten: bis zu fünf weitere Werte.</p><p>Anzeige von links auf den Platz ziehen. Ist er belegt, wird sie ersetzt.</p><p>Zum Löschen antippen oder herausziehen.</p>') + lay + '</div>';
   else h += '<div class="d-side">' + (t && c ? `<div class="d-h">${esc(c.k || c.n)}</div><button class="chip" data-dact="style">${sty[t.s] || 'Bogen'} ›</button><div class="d-l">Größe</div><div class="d-sz">` +
     sizes.map(z => `<button class="chip${t.w === z[0] && t.h === z[1] ? ' on' : ''}" data-dsz="${z[0]},${z[1]}">${z[0] === 4 && z[1] === 2 ? 'Ganze Seite' : z[0] + ' × ' + z[1]}</button>`).join('') + '</div><button class="chip" data-dact="remove">Löschen</button>' :
     '<div class="d-h">So geht’s</div><p>Anzeige links antippen oder nach rechts ins Raster ziehen. Die Liste lässt sich nach oben und unten schieben.</p><p>Im Raster: antippen zum Auswählen, ziehen zum Verschieben, am Punkt größer ziehen.</p><p>Auf eine andere Seite: unten auf die Seite ziehen. Löschen: in den Mülleimer oder zurück in die Liste ziehen.</p>' + lay) + '</div>';
@@ -556,7 +554,7 @@ function dashAdd(id, at) {
     const hd = e.target.closest('[data-drag]'), dc = e.target.closest('.dgrid.ed .dc, .dgrid.ed .q-s[data-i]');
     if (!hd && !dc) return;
     const kind = hd ? hd.dataset.drag : 'move';
-    d = {kind, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false};
+    d = {kind, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, t: e.timeStamp};
     if (kind === 'new') { d.id = hd.dataset.add; d.src = hd; }
     else if (kind === 'page') { d.pg = +hd.dataset.dpg; d.src = hd; }
     else { d.src = dc || hd.parentElement; d.i = +d.src.dataset.i; d.quer = PG()[curPg].layout === 'quer'; const t = PG()[curPg].tiles[d.i], [gx, gy] = cellAt(e.clientX, e.clientY); d.ox = Math.max(0, Math.min(t.w - 1, gx - t.x)); d.oy = Math.max(0, Math.min(t.h - 1, gy - t.y)); }
@@ -565,7 +563,15 @@ function dashAdd(id, at) {
   el.addEventListener('pointermove', e => {
     if (!d) return;
     d.x = e.clientX; d.y = e.clientY;
-    if (!d.moved && Math.hypot(d.x - d.x0, d.y - d.y0) < 9) return;
+    if (!d.moved && !d.scroll && Math.hypot(d.x - d.x0, d.y - d.y0) < 9) return;
+    if (d.kind === 'new' && !d.moved && e.pointerType !== 'mouse') {
+      // Liste links: fast senkrecht = schieben. Schräg, nach kurzem Halten oder sobald der Finger die Liste verlässt = ziehen
+      const tr = $('#dTray');
+      if (d.scroll) {
+        if (d.x <= tr.getBoundingClientRect().right) { const y = d.s0 - (d.y - d.y0), t = e.timeStamp; d.v = (y - tr.scrollTop) / Math.max(1, t - d.t); d.t = t; tr.scrollTop = y; return; }
+        d.scroll = false;
+      } else if (d.x - d.x0 < 0.4 * Math.abs(d.y - d.y0) && e.timeStamp - d.t < 250) { d.scroll = true; d.s0 = tr.scrollTop; d.t = e.timeStamp; return; }
+    }
     if (!d.moved) { d.moved = true; d.src.classList.add('drag'); if (d.kind === 'move') $('#dTrash').classList.add('on'); if (d.kind === 'new' || d.quer) { d.ghost = document.createElement('div'); d.ghost.className = 'd-ghost'; const gp = catById[d.kind === 'new' ? d.id : PG()[curPg].tiles[d.i].id]; d.ghost.textContent = gp.k || gp.n; el.appendChild(d.ghost); } }
     const del = d.kind === 'move' && outAt(d.x, d.y); $('#dTrash').classList.toggle('hot', !!del);
     if (d.ghost) { d.ghost.style.left = d.x + 'px'; d.ghost.style.top = d.y + 'px'; }
@@ -580,6 +586,11 @@ function dashAdd(id, at) {
     if (q.src) { q.src.classList.remove('drag'); q.src.style.transform = ''; }
     slot(null); $('#dTrash').classList.remove('on', 'hot');
     if (e.type === 'pointercancel') return;
+    if (q.scroll) { // Liste läuft kurz nach
+      let v = q.v || 0; const tr = $('#dTray');
+      const run = () => { v *= .94; if (d || Math.abs(v) < .03 || !tr.isConnected) return; tr.scrollTop += v * 16; requestAnimationFrame(run); };
+      return void run();
+    }
     const pg = PG()[curPg];
     if (!q.moved) {
       // Tipp
@@ -1378,6 +1389,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. ' + (U ? 'Neue Versionen findet MotorWerk bei jedem Öffnen selbst.' : 'Neue Versionen kommen über Google Play.')}
 ];
 const NEWS = [
+  {v: '3.6', art: 'car', t: 'Leuchtband mit großem Wert', p: 'Auf Quer-Seiten steht der Wert des Leuchtbands jetzt automatisch groß in der Mitte darunter, egal ob Tempo, Drehzahl oder eine andere Anzeige. Der eigene Platz dafür entfällt, dafür hat die Zeile unten jetzt fünf Plätze. Was bisher auf dem großen Platz lag, steht nun unten links. Aus der Liste kannst du Anzeigen jetzt auch schräg nach unten ziehen.'},
   {v: '3.5', art: 'car', t: 'Einfach hinein- und herausziehen', p: 'Im Dashboard ziehst du Anzeigen jetzt auch auf Quer-Seiten direkt auf den gewünschten Platz und tauschst sie durch Ziehen. Ist im Raster ein Feld belegt, macht die große Anzeige Platz, eine kleine wird ersetzt. Zum Löschen antippen und auf das Mülleimer-Symbol tippen, oder die Anzeige in den schwebenden Mülleimer oder zurück in die Liste ziehen.'},
   {v: '3.4', art: 'car', t: 'Anzeigen leichter ins Dashboard holen', p: 'Im Dashboard reagiert jetzt die ganze Zeile einer Anzeige, nicht mehr nur der kleine Griff links: antippen setzt sie auf die Seite, nach rechts ziehen legt sie auf ein bestimmtes Feld. Die Zeilen sind außerdem etwas höher.'},
   {v: '3.3', art: 'car', t: 'Neue Seitenart: Quer', p: 'Eine Seite kann jetzt ein einziges Instrument sein: oben ein schräges Leuchtband über die ganze Breite, darunter ein großer Wert und bis zu vier weitere in einer Zeile. Du stellst es im Dashboard rechts unter „Seitenart“ ein und wählst die sechs Werte selbst.'},
