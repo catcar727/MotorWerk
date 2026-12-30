@@ -1,7 +1,7 @@
 /* MotorWerk – Ruhepol-Design wie WetterWerk: reines Schwarz, dünne Schrift, feine Linien, Farbe nur als Akzent */
 @font-face{font-family:'Manrope';src:url(manrope-latin-wght-normal.woff2) format('woff2');font-weight:200 800;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:'Manrope';src:url(manrope-latin-ext-wght-normal.woff2) format('woff2');font-weight:200 800;unicode-range:U+0100-02AF,U+0304,U+0308,U+0329,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
-:root{--sat:24px;--sab:0px;--bg:#000;--tx:#fff;--tx2:#c9c9c9;--mu:#7d7d7d;--line:#1c1c1c;--line2:#2c2c2c;--warm:#e8b04b;--red:#e5674f;--ok:#7cc08a;--sel-bg:#fff;--sel-tx:#000}
+:root{--sat:24px;--sab:0px;--sal:0px;--sar:0px;--bg:#000;--tx:#fff;--tx2:#c9c9c9;--mu:#7d7d7d;--line:#1c1c1c;--line2:#2c2c2c;--warm:#e8b04b;--red:#e5674f;--ok:#7cc08a;--sel-bg:#fff;--sel-tx:#000}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font-family:'Manrope',system-ui,sans-serif;font-weight:400;overflow:hidden;user-select:none;-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
@@ -384,7 +384,7 @@ button.set.cat .l{font-size:17px}
 .dash .g text{fill:var(--tx)}.dash .g .unit{fill:var(--mu)}.dash .g .lab,.dash .g .num{fill:var(--tx2)}
 .dgrid.th-karten .g .val{font-weight:700}.dgrid.th-cockpit .g .val{font-weight:500}
 .dgrid .dc .g{position:relative}
-.dash{position:fixed;inset:0;z-index:1400;background:#000;display:flex;gap:10px;padding:8px max(10px,env(safe-area-inset-right)) 8px max(10px,env(safe-area-inset-left));touch-action:none;user-select:none;-webkit-user-select:none}
+.dash{position:fixed;inset:0;z-index:1400;background:#000;display:flex;gap:10px;padding:calc(var(--sat) + 8px) calc(var(--sar) + 10px) calc(var(--sab) + 8px) calc(var(--sal) + 10px);touch-action:none;user-select:none;-webkit-user-select:none}
 .dash[hidden]{display:none}
 body.dash-on{overflow:hidden}
 .d-tray,.d-side{flex:none;width:21%;max-width:190px;min-width:118px;display:flex;flex-direction:column;min-height:0}
@@ -422,3 +422,7 @@ body.dash-on{overflow:hidden}
 .d-l{font-size:11px;color:var(--mu);margin-top:4px}
 .d-sz{display:grid;grid-template-columns:1fr 1fr;gap:5px}
 .d-sz .chip:last-child{grid-column:1/-1}
+
+.d-th{display:flex;border:1px solid var(--line2);border-radius:30px;overflow:hidden}
+.d-th button{background:none;border:0;color:var(--tx2);font:inherit;font-size:12.5px;padding:7px 13px;min-height:34px}
+.d-th button.on{background:#fff;color:#000}

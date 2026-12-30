@@ -100,18 +100,22 @@ public class MainActivity extends Activity {
     private void pushInsets(WindowInsets ins) {
         if (ins == null || !ready) return;
         float d = getResources().getDisplayMetrics().density;
-        int top, bot;
+        int top, bot, left = 0, right = 0;
         if (Build.VERSION.SDK_INT >= 30) {
             android.graphics.Insets i = ins.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             android.graphics.Insets ime = ins.getInsets(WindowInsets.Type.ime());
             top = i.top;
             bot = Math.max(i.bottom, ime.bottom);
+            left = i.left; right = i.right; // im Querformat liegen Leiste und Kamera-Aussparung seitlich
         } else {
             top = ins.getSystemWindowInsetTop();
             bot = ins.getSystemWindowInsetBottom();
+            left = ins.getSystemWindowInsetLeft(); right = ins.getSystemWindowInsetRight();
         }
         js("document.documentElement.style.setProperty('--sat','" + Math.round(top / d) + "px');"
-                + "document.documentElement.style.setProperty('--sab','" + Math.round(bot / d) + "px')");
+                + "document.documentElement.style.setProperty('--sab','" + Math.round(bot / d) + "px');"
+                + "document.documentElement.style.setProperty('--sal','" + Math.round(left / d) + "px');"
+                + "document.documentElement.style.setProperty('--sar','" + Math.round(right / d) + "px')");
     }
 
     private void js(final String code) {
@@ -307,7 +311,19 @@ public class MainActivity extends Activity {
 
         /** Querformat für das Dashboard; danach wieder so, wie das Handy gehalten wird. */
         @JavascriptInterface public void landscape(boolean on) {
-            runOnUiThread(() -> setRequestedOrientation(on ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED));
+            runOnUiThread(() -> {
+                setRequestedOrientation(on ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                // Im Dashboard die Systemleisten ausblenden: mehr Platz, und nichts liegt über den Knöpfen am Rand
+                try {
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        android.view.WindowInsetsController c = getWindow().getInsetsController();
+                        if (c != null) {
+                            if (on) { c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); c.hide(WindowInsets.Type.systemBars()); }
+                            else c.show(WindowInsets.Type.systemBars());
+                        }
+                    }
+                } catch (Exception ignored) {}
+            });
         }
         /** Seitenverhältnis der Fläche im Auto (Breite durch Höhe), 0 solange das Auto noch nie verbunden war. */
         @JavascriptInterface public float carAspect() { return Prefs.carAspect(MainActivity.this); }

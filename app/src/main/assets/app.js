@@ -421,7 +421,7 @@ function renderDash() {
   const sizes = [[1, 1], [2, 1], [1, 2], [2, 2], [4, 1], [4, 2]];
   let h = `<div class="d-tray"><div class="d-h">Anzeigen</div><div class="d-list" id="dTray">` +
     rows.map(p => `<div class="d-chip${used.has(p.id) ? ' used' : ''}${known && p.sup === false ? ' off' : ''}" data-add="${p.id}"><i data-drag="new">⠿</i><span>${esc(p.k || p.n)}</span></div>`).join('') + '</div></div>';
-  h += `<div class="d-main"><div class="d-top"><b>Seite ${curPg + 1} <small>von ${PG().length}</small></b><button class="chip" data-dact="theme">Stil: ${Object.fromEntries(THEMES)[cfg.auto.theme]} ›</button><button class="btn solid" data-dact="done">Fertig</button></div>` +
+  h += `<div class="d-main"><div class="d-top"><b>Seite ${curPg + 1} <small>von ${PG().length}</small></b><div class="d-th">${THEMES.map(x => `<button class="${cfg.auto.theme === x[0] ? 'on' : ''}" data-dact="th" data-dth="${x[0]}">${x[1]}</button>`).join('')}</div><button class="btn solid" data-dact="done">Fertig</button></div>` +
     `<div class="d-stage" id="dStage">${pageGrid(pg, curPg, 'ed')}</div>` +
     `<div class="d-pages" id="dPages">` + PG().map((q, k) => `<div class="d-pg${k === curPg ? ' on' : ''}" data-dpg="${k}" data-drag="page"><em>${k + 1}</em>${q.tiles.map(x => `<u style="grid-column:${x.x + 1}/span ${x.w};grid-row:${x.y + 1}/span ${x.h}"></u>`).join('')}</div>`).join('') +
     `<button class="d-add" data-dact="addPage">+</button>${PG().length > 1 ? '<button class="d-del" data-dact="delPage">Seite löschen</button>' : ''}</div></div>`;
@@ -519,7 +519,7 @@ function dashAdd(id, at) {
     const pg = PG()[curPg], t = pg.tiles[dSel], a = b.dataset.dact;
     if (b.dataset.dsz && t) { const [w, h] = b.dataset.dsz.split(',').map(Number); let x = Math.min(t.x, COLS - w), y = Math.min(t.y, ROWS - h); if (!fits(pg, x, y, w, h, t)) { const sv = pg.tiles.splice(dSel, 1)[0], f = freeCell(pg, w, h); pg.tiles.splice(dSel, 0, sv); if (!f) return toast('Dafür ist auf der Seite kein Platz frei'); [x, y] = f; } Object.assign(t, {x, y, w, h}); saveCfg(); return renderDash(); }
     if (a === 'done') return closeDash();
-    if (a === 'theme') { const k = THEMES.findIndex(x => x[0] === cfg.auto.theme); cfg.auto.theme = THEMES[(k + 1) % THEMES.length][0]; saveCfg(); return renderDash(); }
+    if (a === 'th') { cfg.auto.theme = b.dataset.dth; saveCfg(); return renderDash(); }
     if (a === 'addPage') { if (PG().length >= 12) return toast('Mehr als zwölf Seiten gehen nicht'); PG().push({tiles: [], layout: 'raster'}); curPg = holdPg = PG().length - 1; dSel = -1; saveCfg(); return renderDash(); }
     if (a === 'delPage') { PG().splice(curPg, 1); curPg = Math.max(0, curPg - 1); holdPg = curPg; dSel = -1; saveCfg(); return renderDash(); }
     if (a === 'remove' && t) { pg.tiles.splice(dSel, 1); dSel = -1; saveCfg(); return renderDash(); }
@@ -1266,6 +1266,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. ' + (U ? 'Neue Versionen findet MotorWerk bei jedem Öffnen selbst.' : 'Neue Versionen kommen über Google Play.')}
 ];
 const NEWS = [
+  {v: '3.2', art: 'car', t: 'Stil im Dashboard wählbar', p: 'Im Dashboard stehen die drei Stile jetzt nebeneinander zum Antippen: Werk klar, Cockpit, Karten. Außerdem blendet das Dashboard die Systemleisten aus, damit oben und an den Seiten nichts mehr über den Knöpfen liegt.'},
   {v: '3.1', art: 'gauges', t: 'Signale wieder lesbar', p: 'Im Reiter Signale unter Fahrzeug überdeckte die Signalkarte alles andere. Das ist behoben: Karte, Erklärung und Liste stehen wieder untereinander.'},
   {v: '3.1', art: 'car', t: 'Leuchtband besser sichtbar', p: 'Das Leuchtband im Auto war bei niedrigen Drehzahlen kaum zu sehen. Jetzt sind auch die dunklen Lichter erkennbar, und das Band beginnt schon bei gut einem Drittel der Schaltdrehzahl. Für sparsames Fahren gibt es die Schaltdrehzahl 1.500.'},
   {v: '3.0', art: 'car', t: 'Dein Dashboard fürs Auto', p: 'Neu: ein Dashboard im Querformat, so breit wie das Autodisplay. Zieh Anzeigen aus der Liste ins Raster, schieb sie an ihren Platz und zieh sie größer oder kleiner – von einem Feld bis zur ganzen Seite. Live › Android Auto › Dashboard bearbeiten.'},

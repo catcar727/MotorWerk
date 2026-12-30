@@ -49,7 +49,7 @@ const { chromium } = require('playwright'); const path = require('path');
   // Stil wechseln über das bekannte Blatt
   await p.click('[data-dact="style"]'); await p.waitForTimeout(200); await p.click('[data-ts="tacho"]'); await p.click('[data-tc="ampel"]'); await p.click('#sheetClose'); r.stil = await p.evaluate(() => { const t = cfg.auto.pages[curPg].tiles[dSel]; return [t.s, t.c, dashOpen]; });
   // Aussehen durchschalten
-  await p.click('[data-dact="theme"]'); await out('d4_cockpit'); await p.click('[data-dact="theme"]'); await out('d5_karten'); r.theme = await p.evaluate(() => cfg.auto.theme);
+  await p.tap('[data-dth="cockpit"]'); await out('d4_cockpit'); await p.tap('[data-dth="karten"]'); await out('d5_karten'); await p.evaluate(() => { document.documentElement.style.setProperty('--sat', '30px'); document.documentElement.style.setProperty('--sal', '40px'); }); await out('d7_raender'); await p.evaluate(() => { document.documentElement.style.setProperty('--sat', '0px'); document.documentElement.style.setProperty('--sal', '0px'); }); r.theme = await p.evaluate(() => cfg.auto.theme);
   // Anzeige auf Seite 1 ziehen
   const n0 = await p.evaluate(() => cfg.auto.pages[0].tiles.length);
   await dragEl('', await cell(await p.evaluate(() => cfg.auto.pages[curPg].tiles[0].x), await p.evaluate(() => cfg.auto.pages[curPg].tiles[0].y)), await pt('.d-pg[data-dpg="0"]')); r.aufSeite1 = [n0, await p.evaluate(() => cfg.auto.pages[0].tiles.length), await p.evaluate(() => document.querySelector('#toast').textContent)];

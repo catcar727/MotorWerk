@@ -1,3 +1,7 @@
+MotorWerk 3.2 (nur Google Play, 103002)
+- Dashboard-Editor: Stil als drei Knöpfe statt Durchschalten; Ränder für Systemleisten auch seitlich (--sal, --sar) und oben; Systemleisten im Editor ausgeblendet
+- Meldung von Chris: Stil ließ sich im Querformat nicht umschalten. Vermutete Ursache: obere Knopfzeile lag unter der Statusleiste. Nicht am Gerät nachgestellt.
+
 MotorWerk 3.1 (nur Google Play, 103001)
 - Fehler behoben: Im Reiter Signale überdeckte die Signalkarte alles (gleiche Kennung #map wie die Karte der Fahrt seit 1.7; jetzt #sigMap)
 - Leuchtband im Auto: unbeleuchtete Lichter sichtbar, Beginn bei 35 % statt 55 % der Schaltdrehzahl, Schaltdrehzahl 1.500 wählbar
