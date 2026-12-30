@@ -104,6 +104,13 @@ public final class GaugeRenderer {
         float aw = right - left, ah = bottom - top;
         // Geometrie merken, damit ein Tipp der Anzeige darunter zugeordnet werden kann
         gl = left; gt = top; gw = aw / Prefs.COLS; gh = ah / Prefs.ROWS; lastTiles = tiles;
+        if (("mitte".equals(pg.layout) || "quer".equals(pg.layout)) && tiles.size() >= 2) {
+            // ganze Seite als ein Instrument
+            lastTiles = null; zoom = -1;
+            if ("mitte".equals(pg.layout)) pageMitte(c, tiles, left, top, aw, ah, dp, acc, Prefs.shiftRpm(cfg));
+            else pageQuer(c, tiles, left, top, aw, ah, dp, acc, Prefs.shiftRpm(cfg));
+            return;
+        }
         if (zoom >= tiles.size()) zoom = -1;
         if (zoom >= 0) {
             // eine Anzeige groß, die anderen ruhen
@@ -116,6 +123,123 @@ public final class GaugeRenderer {
             plate(c, theme, t, x, y, tw, th, dp);
             tile(c, t, x, y, tw, th, dp, acc);
         }
+    }
+
+    // ---------------------------------------------------------------- Ganze Seite
+    private double val(Prefs.Tile t) { return Hub.get(t.id, Hub.fresh(t.id)); }
+    private double frac(Pid pid, double v) { return Double.isNaN(v) ? 0 : Math.max(0, Math.min(1, (v - pid.min) / (pid.max - pid.min))); }
+    private String md(Prefs.Tile t, Pid pid) { return uni != 0 ? "akzent" : force != null ? force : mode(t, pid); }
+    private boolean warn(Pid pid, double v) { return !Double.isNaN(v) && ((!Double.isNaN(pid.warnHi) && v > pid.warnHi) || (!Double.isNaN(pid.warnLo) && v < pid.warnLo)); }
+
+    /** Nebenwert: Name, große Zahl, Einheit und ein feiner Balken. */
+    private void side(Canvas c, Prefs.Tile t, float cx, float cy, float w, float size, float dp, int acc) {
+        Pid pid = Pids.get(t.id); double v = val(t); boolean wr = warn(pid, v);
+        text(c, pid.kurz, cx, cy - size * 0.78f, Math.max(13 * dp, size * 0.26f), med, TX2);
+        text(c, fmt(pid, v), cx, cy + size * 0.22f, size, valTf, wr ? RED : Double.isNaN(v) ? MU : TX);
+        text(c, pid.unit, cx, cy + size * 0.58f, Math.max(12 * dp, size * 0.22f), reg, MU);
+        float by = cy + size * 0.84f, sw = Math.max(4 * dp, size * 0.07f);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeWidth(sw); p.setColor(DIM);
+        c.drawLine(cx - w / 2, by, cx + w / 2, by, p);
+        double f = frac(pid, v);
+        if (f > 0.005) {
+            if (wr) { p.setColor(RED); c.drawLine(cx - w / 2, by, cx - w / 2 + w * (float) f, by, p); }
+            else barTone(c, cx - w / 2, by, cx + w / 2, by, sw, f, md(t, pid), pid, uni != 0 ? uni : acc);
+        }
+    }
+
+    /** Mitte: erster Wert groß im Kreis, zweiter als breiter Bogen darum, bis zu vier Nebenwerte an den Seiten. */
+    private void pageMitte(Canvas c, List<Prefs.Tile> tiles, float l, float t, float w, float h, float dp, int acc, double shiftRpm) {
+        int a = uni != 0 ? uni : acc;
+        float cx = l + w / 2, cy = t + h * 0.53f, rad = Math.min(h * 0.44f, w * 0.25f), sw = rad * 0.13f;
+        Prefs.Tile t0 = tiles.get(0), t1 = tiles.get(1);
+        Pid p0 = Pids.get(t0.id), p1 = Pids.get(t1.id);
+        double v0 = val(t0), v1 = val(t1), f1 = frac(p1, v1);
+        // Bogen
+        oval.set(cx - rad, cy - rad, cx + rad, cy + rad);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(sw); p.setColor(DIM);
+        c.drawArc(oval, START, SWEEP, false, p);
+        boolean k = p1.max >= 2000; double step = niceStep((p1.max - p1.min) / 7.0);
+        for (double tv = Math.ceil(p1.min / step - 1e-9) * step; tv <= p1.max + 1e-9; tv += step) {
+            double deg = START + SWEEP * (tv - p1.min) / (p1.max - p1.min);
+            float lr = rad - sw * 1.55f;
+            text(c, num(k ? tv / 1000 : tv), ax(cx, lr, deg), ay(cy, lr, deg) + rad * 0.035f, rad * 0.1f, reg, TX2);
+        }
+        if (f1 > 0.004) {
+            if (warn(p1, v1)) { p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(sw); p.setColor(RED); c.drawArc(oval, START, SWEEP * (float) f1, false, p); }
+            else arcTone(c, cx, cy, rad, sw, START, SWEEP, f1, md(t1, p1), p1, a, false);
+        }
+        // Schaltpunkt als kleine Marke außen (nur bei der Drehzahl)
+        if ("0C".equals(t1.id) && shiftRpm > p1.min && shiftRpm < p1.max) {
+            double deg = START + SWEEP * (shiftRpm - p1.min) / (p1.max - p1.min);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(3 * dp); p.setColor(TX);
+            c.drawLine(ax(cx, rad + sw * 0.7f, deg), ay(cy, rad + sw * 0.7f, deg), ax(cx, rad + sw * 1.25f, deg), ay(cy, rad + sw * 1.25f, deg), p);
+        }
+        // innerer Kreis mit dem Hauptwert
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * dp); p.setColor(LINE);
+        c.drawCircle(cx, cy, rad * 0.6f, p);
+        String s0 = fmt(p0, v0);
+        text(c, s0, cx, cy + rad * 0.14f, rad * (s0.length() >= 4 ? 0.36f : 0.5f), valTf, warn(p0, v0) ? RED : Double.isNaN(v0) ? MU : TX);
+        text(c, p0.unit, cx, cy + rad * 0.34f, rad * 0.1f, reg, MU);
+        text(c, fmt(p1, v1) + " " + p1.unit, cx, cy + rad * 0.86f, rad * 0.13f, med, TX2);
+        // Nebenwerte
+        float colW = (w / 2 - rad * 1.3f), size = Math.min(h * 0.15f, colW * 0.3f);
+        for (int i = 2; i < Math.min(6, tiles.size()); i++) {
+            boolean leftSide = i % 2 == 0; boolean up = i < 4;
+            float sx = leftSide ? l + colW / 2 : l + w - colW / 2;
+            side(c, tiles.get(i), sx, t + h * (up ? 0.27f : 0.72f), colW * 0.62f, size, dp, acc);
+        }
+        // feine Linien vom Instrument zu den Seiten
+        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(1.2f * dp); p.setColor(LINE);
+        c.drawLine(l + colW * 0.12f, t + h * 0.5f, l + colW * 0.88f, t + h * 0.5f, p);
+        c.drawLine(l + w - colW * 0.88f, t + h * 0.5f, l + w - colW * 0.12f, t + h * 0.5f, p);
+        p.setStrokeCap(Paint.Cap.ROUND);
+    }
+
+    /** Quer: erster Wert als schräg gestelltes Leuchtband über die ganze Breite, zweiter groß darunter, bis zu vier in einer Zeile. */
+    private void pageQuer(Canvas c, List<Prefs.Tile> tiles, float l, float t, float w, float h, float dp, int acc, double shiftRpm) {
+        int a = uni != 0 ? uni : acc;
+        Prefs.Tile t0 = tiles.get(0), t1 = tiles.get(1);
+        Pid p0 = Pids.get(t0.id), p1 = Pids.get(t1.id);
+        double v0 = val(t0), v1 = val(t1), f0 = frac(p0, v0);
+        float bl = l + w * 0.04f, br = l + w * 0.96f, by0 = t + h * 0.1f, by1 = t + h * 0.27f, slant = (by1 - by0) * 0.45f;
+        int n = 48; float each = (br - bl - slant) / n;
+        String m0 = md(t0, p0); boolean w0 = warn(p0, v0);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(each * 0.66f);
+        for (int i = 0; i < n; i++) {
+            double f = (i + 0.5) / n; float x = bl + each * (i + 0.5f);
+            boolean on = f <= f0 && !Double.isNaN(v0);
+            boolean last = on && (i + 1.5) / n > f0;
+            p.setColor(on ? (w0 ? RED : last && mark != 0 ? nt(mark) : nt(tc(m0, p0, f, a))) : DIM);
+            c.drawLine(x + slant, by0, x, by1, p);
+        }
+        boolean k = p0.max >= 2000; double step = niceStep((p0.max - p0.min) / 8.0);
+        for (double tv = Math.ceil(p0.min / step - 1e-9) * step; tv <= p0.max + 1e-9; tv += step) {
+            float x = bl + (br - bl - slant) * (float) ((tv - p0.min) / (p0.max - p0.min));
+            text(c, num(k ? tv / 1000 : tv), x, by1 + h * 0.065f, h * 0.045f, reg, MU);
+        }
+        if ("0C".equals(t0.id) && shiftRpm > p0.min && shiftRpm < p0.max) {
+            float x = bl + (br - bl - slant) * (float) ((shiftRpm - p0.min) / (p0.max - p0.min)) + slant;
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3 * dp); p.setColor(TX);
+            c.drawLine(x, by0 - h * 0.035f, x, by0 - h * 0.008f, p);
+        }
+        text(c, fmt(p0, v0), br - w * 0.1f, t + h * 0.56f, h * 0.11f, valTf, w0 ? RED : TX2);
+        text(c, p0.unit, br - w * 0.1f, t + h * 0.635f, h * 0.045f, reg, MU);
+        // Hauptwert
+        String s1 = fmt(p1, v1);
+        text(c, s1, l + w / 2, t + h * 0.66f, h * 0.3f, valTf, warn(p1, v1) ? RED : Double.isNaN(v1) ? MU : TX);
+        text(c, p1.unit, l + w / 2, t + h * 0.735f, h * 0.05f, reg, MU);
+        // Zeile unten
+        int cnt = Math.min(4, tiles.size() - 2);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.2f * dp); p.setColor(LINE);
+        c.drawLine(bl, t + h * 0.79f, br, t + h * 0.79f, p);
+        for (int i = 0; i < cnt; i++) {
+            Prefs.Tile ti = tiles.get(2 + i); Pid pi = Pids.get(ti.id); double vi = val(ti);
+            float cw = (br - bl) / cnt, x = bl + cw * (i + 0.5f);
+            text(c, pi.kurz + (pi.unit.isEmpty() ? "" : " · " + pi.unit), x, t + h * 0.865f, h * 0.042f, med, TX2);
+            text(c, fmt(pi, vi), x, t + h * 0.965f, h * 0.095f, valTf, warn(pi, vi) ? RED : Double.isNaN(vi) ? MU : TX);
+            if (i > 0) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.2f * dp); p.setColor(LINE); c.drawLine(bl + cw * i, t + h * 0.83f, bl + cw * i, t + h * 0.97f, p); }
+        }
+        p.setStrokeCap(Paint.Cap.ROUND);
     }
 
     // ---------------------------------------------------------------- Tipp und Großansicht

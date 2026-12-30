@@ -3,9 +3,9 @@ import de.hitzler.motorwerk.Hub; import de.hitzler.motorwerk.car.GaugeRenderer;
 import org.json.JSONObject; import java.awt.image.BufferedImage; import java.io.File; import javax.imageio.ImageIO;
 public class Render {
     static final int W = 1540, H = 720; static final Rect AREA = new Rect(150, 0, 1540, 720); static final float DP = 1.5f;
-    static boolean NIGHT = false, BAND = false; static int ZOOM = -1;
+    static boolean NIGHT = false, BAND = false; static String LAY = "raster"; static int ZOOM = -1;
     static void shot(String name, String theme, String tiles) throws Exception {
-        JSONObject cfg = new JSONObject("{\"accent\":\"#e8b04b\",\"nightAccent\":\"#c8442f\",\"shift\":{\"on\":true,\"rpm\":3000},\"auto\":{\"band\":" + BAND + ",\"theme\":\"" + theme + "\",\"pages\":[{\"tiles\":[" + tiles + "]}]}}");
+        JSONObject cfg = new JSONObject("{\"accent\":\"#e8b04b\",\"nightAccent\":\"#c8442f\",\"shift\":{\"on\":true,\"rpm\":3000},\"auto\":{\"band\":" + BAND + ",\"theme\":\"" + theme + "\",\"pages\":[{\"layout\":\"" + LAY + "\",\"tiles\":[" + tiles + "]}]}}");
         BufferedImage b = new BufferedImage(W, H, BufferedImage.TYPE_INT_ARGB);
         java.awt.Graphics2D g0 = b.createGraphics(); g0.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON); g0.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         GaugeRenderer r = new GaugeRenderer(); r.zoom = ZOOM;
@@ -29,6 +29,10 @@ public class Render {
         shot("hit", "klar", mix);
         NIGHT = true; shot("g_digital_nacht", "digital", mix); NIGHT = false; ZOOM = 1; shot("g_zoom", "cockpit", mix); ZOOM = -1;
         NIGHT = true; shot("g_cockpit_nacht", "cockpit", mix); NIGHT = false;
+        String mi = t("0D", "bogen") + "," + t("0C", "bogen") + "," + t("05", "bogen") + "," + t("KV", "bogen") + "," + t("5C", "bogen") + "," + t("LD", "bogen");
+        String qu = t("0C", "bogen") + "," + t("0D", "bogen") + "," + t("05", "bogen") + "," + t("5C", "bogen") + "," + t("LD", "bogen") + "," + t("KV", "bogen");
+        for (String th : new String[]{"klar", "digital", "retro", "abendrot"}) { LAY = "mitte"; shot("p_mitte_" + th, th, mi); LAY = "quer"; shot("p_quer_" + th, th, qu); }
+        LAY = "raster"; shot("p_tafel", "cockpit", t("0D", "tacho", 1, 0, 2, 2) + "," + t("0C", "bogen", 0, 0, 1, 1) + "," + t("05", "ring", 0, 1, 1, 1) + "," + t("LD", "segment", 3, 0, 1, 1) + "," + t("5C", "ring", 3, 1, 1, 1));
         shot("g_alt3", "klar", t("0D", "bogen") + "," + t("0C", "tacho") + "," + t("05", "segment"));
         shot("g_hoch", "karten", t("0D", "tacho", 0, 0, 1, 2) + "," + t("0C", "saeule", 1, 0, 1, 2) + "," + t("05", "bogen", 2, 0, 2, 2));
     }
