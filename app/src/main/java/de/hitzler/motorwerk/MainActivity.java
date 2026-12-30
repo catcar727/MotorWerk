@@ -305,6 +305,13 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public void disconnect() { ObdService.stop(MainActivity.this); }
 
+        /** Querformat für das Dashboard; danach wieder so, wie das Handy gehalten wird. */
+        @JavascriptInterface public void landscape(boolean on) {
+            runOnUiThread(() -> setRequestedOrientation(on ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED));
+        }
+        /** Seitenverhältnis der Fläche im Auto (Breite durch Höhe), 0 solange das Auto noch nie verbunden war. */
+        @JavascriptInterface public float carAspect() { return Prefs.carAspect(MainActivity.this); }
+
         @JavascriptInterface public void keepOn(boolean on) {
             h.post(() -> {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

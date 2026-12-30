@@ -1,3 +1,10 @@
+MotorWerk 3.0 (nur Google Play, 103000)
+- Dashboard für Android Auto: Raster 4 × 2 je Seite, jede Anzeige mit Platz und Größe (x, y, w, h in auto.pages[].tiles); Editor im Querformat (Ziehen aus der Liste, Verschieben, Tauschen, Größe ziehen, auf andere Seite ziehen, Seiten umsortieren)
+- Ältere Seiten ohne Platzangabe werden nach Anzahl aufgeteilt (Prefs.place in Java, placePage in JS – beide gleich halten)
+- Drei Aussehen im Auto (auto.theme): klar, cockpit, karten
+- Im Auto: Tipp zeigt eine Anzeige groß (auto.tap = zoom) oder blättert (seite); Wischen blättert (onFling)
+- Die Liste „Anordnen“ gibt es nur noch für die Handy-Anzeigen
+
 MotorWerk 2.2 (nur Google Play, 102002)
 - Live: „Anordnen“ als Liste aller Seiten und Anzeigen; Ziehen am Griff (Anzeigen und ganze Seiten), dazu direkte Wahl von Seite bzw. Platz. Volle Zielseite: ihre letzte Anzeige rückt auf die nächste Seite.
 

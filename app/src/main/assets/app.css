@@ -368,3 +368,57 @@ button.set.cat .l{font-size:17px}
 .arr-end{height:26px}
 #sheetBody{position:relative}
 .arr-line{position:absolute;left:0;right:0;height:2px;background:var(--acc);pointer-events:none;z-index:6}
+
+/* Dashboard für Android Auto */
+.pg-t{display:flex;justify-content:space-between;align-items:baseline}
+.pg-t span{font-weight:400;letter-spacing:0;text-transform:none;color:var(--mu);font-size:12px}
+.dgrid{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(2,1fr);width:100%;position:relative;background:#000;border:1px solid var(--line2);border-radius:14px;overflow:hidden}
+.dgrid.pv{grid-column:1/-1;margin:8px 0 6px;cursor:pointer}
+.dgrid .dc{position:relative;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center}
+.dgrid .dc .g{padding:0;width:100%;height:100%;display:flex;pointer-events:none}
+.dgrid .dc .g svg{width:100%;height:100%}
+.dgrid.th-karten .dc::before{content:"";position:absolute;inset:3px;border-radius:12px;background:#15171b}
+.dgrid.th-cockpit .dc::before{content:"";position:absolute;inset:3px;border-radius:12px;background:#0a0d12;border:1px solid #232a34}
+.dgrid .dc{container-type:size}
+.dgrid.th-cockpit .dc.rd::before{inset:auto;left:50%;top:50%;width:min(96cqw,96cqh);height:min(96cqw,96cqh);transform:translate(-50%,-50%);border-radius:50%;border:1px solid #232a34;background:radial-gradient(circle,#1b222c 0,#0b0e13 70%,#05070a 100%)}
+.dash .g text{fill:var(--tx)}.dash .g .unit{fill:var(--mu)}.dash .g .lab,.dash .g .num{fill:var(--tx2)}
+.dgrid.th-karten .g .val{font-weight:700}.dgrid.th-cockpit .g .val{font-weight:500}
+.dgrid .dc .g{position:relative}
+.dash{position:fixed;inset:0;z-index:1400;background:#000;display:flex;gap:10px;padding:8px max(10px,env(safe-area-inset-right)) 8px max(10px,env(safe-area-inset-left));touch-action:none;user-select:none;-webkit-user-select:none}
+.dash[hidden]{display:none}
+body.dash-on{overflow:hidden}
+.d-tray,.d-side{flex:none;width:21%;max-width:190px;min-width:118px;display:flex;flex-direction:column;min-height:0}
+.d-h{font-size:10px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--tx2);margin:4px 0 8px}
+.d-list{flex:1;overflow-y:auto;touch-action:pan-y;padding-right:2px}
+.d-chip{display:flex;align-items:center;gap:6px;border:1px solid var(--line2);border-radius:10px;padding:0 8px 0 0;margin-bottom:5px;font-size:12.5px;min-height:34px}
+.d-chip i{font-style:normal;color:var(--tx2);width:30px;height:34px;display:flex;align-items:center;justify-content:center;touch-action:none;flex:none;font-size:16px}
+.d-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.d-chip.used{border-color:var(--line);color:var(--mu)}.d-chip.off span{opacity:.45}
+.d-chip.drag{border-color:var(--acc)}
+.d-main{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
+.d-top{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.d-top b{font-weight:300;font-size:16px;margin-right:auto}.d-top small{color:var(--mu);font-size:12px}
+.d-top .chip,.d-top .btn{padding:6px 14px;font-size:12.5px;margin:0}
+.d-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.d-stage .dgrid{width:auto;height:100%;max-width:100%;overflow:visible}
+.dgrid.ed .dbg{border:1px dashed var(--line);margin:3px;border-radius:10px}
+.dgrid.ed .dc{touch-action:none;cursor:grab;z-index:1}
+.dgrid.ed .dc.sel{outline:1.5px solid var(--acc);outline-offset:-3px;border-radius:12px;z-index:2}
+.dgrid.ed .dc.drag{z-index:6;opacity:.85}
+.dgrid .dh{position:absolute;right:-7px;bottom:-7px;width:30px;height:30px;border-radius:50%;background:var(--acc);border:6px solid #000;z-index:7;touch-action:none;cursor:nwse-resize}
+.dslot{border:1.5px dashed var(--acc);background:rgba(232,176,75,.12);border-radius:12px;margin:3px;z-index:5;pointer-events:none}
+.dslot[hidden]{display:none}.dslot.bad{border-color:var(--red);background:rgba(229,103,79,.14)}.dslot.swap{border-style:solid}
+.d-ghost{position:fixed;z-index:1450;transform:translate(-50%,-130%);background:#17130a;border:1px solid var(--acc);border-radius:10px;padding:7px 12px;font-size:12.5px;pointer-events:none;white-space:nowrap}
+.d-pages{display:flex;align-items:center;gap:8px;margin-top:8px;overflow-x:auto;touch-action:pan-x;padding:2px}
+.d-pg{flex:none;width:62px;height:32px;border:1px solid var(--line2);border-radius:6px;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(2,1fr);gap:2px;padding:3px;position:relative;touch-action:none}
+.d-pg.on{border-color:#fff}.d-pg u{background:var(--line2);border-radius:2px}.d-pg.on u{background:var(--mu)}
+.d-pg em{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:11px;color:#fff;font-weight:600;z-index:1;text-shadow:0 0 4px #000}
+.d-pg.drag{z-index:5;border-color:var(--acc)}
+.d-add,.d-del{flex:none;height:32px;border:1px dashed var(--line2);border-radius:6px;background:none;color:var(--tx2);font:inherit;font-size:12px;padding:0 12px}
+.d-add{width:36px;font-size:18px;padding:0}.d-del{margin-left:auto;border-style:solid}
+.d-side{overflow-y:auto;touch-action:pan-y;gap:6px}
+.d-side p{font-size:12px;color:var(--mu);line-height:1.45;margin:0 0 6px}
+.d-side .chip{font-size:12px;padding:6px 10px;margin:0;text-align:center}
+.d-l{font-size:11px;color:var(--mu);margin-top:4px}
+.d-sz{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.d-sz .chip:last-child{grid-column:1/-1}

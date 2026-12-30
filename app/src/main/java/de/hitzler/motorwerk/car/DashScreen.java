@@ -88,14 +88,15 @@ public class DashScreen extends Screen implements SurfaceCallback {
         int pages = GaugeRenderer.pages(cf);
         if (v >= 8) {
             stillSince = 0;
-            if (motion != 2) { motion = 2; if (drive > 0) page = Math.min(drive, pages) - 1; }
+            if (motion != 2) { motion = 2; if (drive > 0) renderer.zoom = -1; if (drive > 0) page = Math.min(drive, pages) - 1; }
         } else if (v < 0.5) {
             if (stillSince == 0) stillSince = now;
-            if (motion != 1 && now - stillSince > 4000) { motion = 1; if (stand > 0) page = Math.min(stand, pages) - 1; }
+            if (motion != 1 && now - stillSince > 4000) { motion = 1; if (stand > 0) renderer.zoom = -1; if (stand > 0) page = Math.min(stand, pages) - 1; }
         } else stillSince = 0;
     }
 
     private void nextPage() {
+        renderer.zoom = -1;
         page = (page + 1) % GaugeRenderer.pages(cfg());
         render();
     }
@@ -125,6 +126,7 @@ public class DashScreen extends Screen implements SurfaceCallback {
             c = s.lockCanvas(null);
             if (c == null) return;
             Rect area = stable != null ? stable : visible;
+            if (area != null && area.height() > 50 && area.width() > 50) Prefs.setCarAspect(getCarContext(), area.width() / (float) area.height());
             JSONObject cf = cfg();
             autoPage(cf);
             String nm = Prefs.night(cf);
@@ -152,5 +154,20 @@ public class DashScreen extends Screen implements SurfaceCallback {
 
     @Override public void onSurfaceDestroyed(@NonNull SurfaceContainer container) { surface = null; }
 
-    @Override public void onClick(float x, float y) { nextPage(); }
+    /** Tipp: je nach Einstellung die Anzeige groß zeigen (zweiter Tipp: zurück) oder weiterblättern. */
+    @Override public void onClick(float x, float y) {
+        if (Hub.state != Hub.CONNECTED || !"zoom".equals(Prefs.autoTap(cfg()))) { nextPage(); return; }
+        if (renderer.zoom >= 0) renderer.zoom = -1;
+        else { int i = renderer.hit(x, y); if (i >= 0) renderer.zoom = i; else { nextPage(); return; } }
+        render();
+    }
+
+    /** Wischen nach links oder rechts blättert (wo das Auto Wischgesten weitergibt). */
+    @Override public void onFling(float velocityX, float velocityY) {
+        if (Math.abs(velocityX) < Math.abs(velocityY) * 1.2f || Math.abs(velocityX) < 200) return;
+        int pages = GaugeRenderer.pages(cfg());
+        renderer.zoom = -1;
+        page = ((page + (velocityX < 0 ? 1 : -1)) % pages + pages) % pages;
+        render();
+    }
 }

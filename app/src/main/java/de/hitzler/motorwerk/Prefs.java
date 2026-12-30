@@ -36,7 +36,7 @@ public final class Prefs {
         try { new JSONObject(json); sp(c).edit().putString("cfg", json).apply(); } catch (Exception ignored) {}
     }
 
-    public static class Tile { public String id, style, color; }
+    public static class Tile { public String id, style, color; /** Platz im Raster der Seite (4 Spalten, 2 Zeilen); w = 0: noch nicht gesetzt. */ public int x, y, w, h; }
 
     public static List<Tile> tiles(JSONObject cfg) { return tiles(cfg.optJSONArray("tiles")); }
 
@@ -57,8 +57,9 @@ public final class Prefs {
                 if (o == null) continue;
                 Page p = new Page();
                 List<Tile> t = tiles(o.optJSONArray("tiles"));
-                p.tiles = t.size() > 4 ? new ArrayList<>(t.subList(0, 4)) : t;
+                p.tiles = t.size() > COLS * ROWS ? new ArrayList<>(t.subList(0, COLS * ROWS)) : t;
                 p.layout = o.optString("layout", "raster");
+                place(p);
                 if (!p.tiles.isEmpty()) out.add(p);
             }
             return out;
@@ -70,10 +71,43 @@ public final class Prefs {
             Page p = new Page();
             p.tiles = new ArrayList<>(all.subList(i, Math.min(all.size(), i + per)));
             p.layout = autoLayout(cfg);
+            place(p);
             out.add(p);
         }
         return out;
     }
+
+    public static final int COLS = 4, ROWS = 2;
+
+    /** Stimmt der Platz jeder Anzeige (im Raster, ohne Überlappung)? */
+    static boolean placed(Page p) {
+        boolean[][] used = new boolean[COLS][ROWS];
+        for (Tile t : p.tiles) {
+            if (t.w < 1 || t.h < 1 || t.x < 0 || t.y < 0 || t.x + t.w > COLS || t.y + t.h > ROWS) return false;
+            for (int i = t.x; i < t.x + t.w; i++) for (int j = t.y; j < t.y + t.h; j++) { if (used[i][j]) return false; used[i][j] = true; }
+        }
+        return true;
+    }
+
+    /** Fehlt der Platz (ältere Einstellungen) oder passt er nicht, wird die Seite nach Anzahl sinnvoll aufgeteilt. */
+    static void place(Page p) {
+        if (placed(p)) return;
+        int n = p.tiles.size();
+        boolean fokus = "fokus".equals(p.layout);
+        int[][] r;
+        if (n == 1) r = new int[][]{{0, 0, 4, 2}};
+        else if (n == 2) r = new int[][]{{0, 0, 2, 2}, {2, 0, 2, 2}};
+        else if (n == 3) r = new int[][]{{0, 0, 2, 2}, {2, 0, 2, 1}, {2, 1, 2, 1}};
+        else if (n == 4 && fokus) r = new int[][]{{0, 0, 2, 2}, {2, 0, 2, 1}, {2, 1, 1, 1}, {3, 1, 1, 1}};
+        else if (n == 4) r = new int[][]{{0, 0, 2, 1}, {2, 0, 2, 1}, {0, 1, 2, 1}, {2, 1, 2, 1}};
+        else { r = new int[n][]; for (int i = 0; i < n; i++) r[i] = new int[]{i % COLS, i / COLS, 1, 1}; }
+        for (int i = 0; i < n; i++) { Tile t = p.tiles.get(i); t.x = r[i][0]; t.y = r[i][1]; t.w = r[i][2]; t.h = r[i][3]; }
+    }
+
+    /** Aussehen im Auto: "klar", "cockpit" oder "karten". */
+    public static String autoTheme(JSONObject cfg) { return auto(cfg).optString("theme", "klar"); }
+    /** Tipp auf eine Anzeige im Auto: "zoom" (groß zeigen) oder "seite" (weiterblättern). */
+    public static String autoTap(JSONObject cfg) { return auto(cfg).optString("tap", "zoom"); }
 
     /** Alle Anzeigen aller Auto-Seiten (für die Abfrage der Signale). */
     public static List<Tile> autoTiles(JSONObject cfg) {
@@ -119,6 +153,7 @@ public final class Prefs {
             t.id = o.optString("id");
             t.style = o.optString("s", "bogen");
             t.color = o.optString("c", "auto");
+            t.x = o.optInt("x", 0); t.y = o.optInt("y", 0); t.w = o.optInt("w", 0); t.h = o.optInt("h", 0);
             if (de.hitzler.motorwerk.obd.Pids.get(t.id) != null) l.add(t);
         }
         return l;
@@ -153,6 +188,9 @@ public final class Prefs {
     }
 
     public static void clearSprints(Context c) { sp(c).edit().remove("sprints").apply(); }
+
+    public static float carAspect(Context c) { return sp(c).getFloat("carAspect", 0f); }
+    public static void setCarAspect(Context c, float a) { if (Math.abs(carAspect(c) - a) > 0.01f) sp(c).edit().putFloat("carAspect", a).apply(); }
 
     public static boolean le(Context c) { return "le".equals(sp(c).getString("devType", "spp")); }
     public static boolean demo(Context c) { return sp(c).getBoolean("demo", false); }

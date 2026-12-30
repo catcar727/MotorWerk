@@ -38,6 +38,9 @@ function normCfg() {
     for (let i = 0; i < all.length; i += per) cfg.auto.pages.push({tiles: all.slice(i, i + per), layout: cfg.auto.layout || 'raster'});
     delete cfg.auto.tiles; delete cfg.auto.perPage; delete cfg.auto.layout; neu = true;
   }
+  cfg.auto.pages.forEach(placePage);
+  if (!cfg.auto.theme) cfg.auto.theme = 'klar';
+  if (!cfg.auto.tap) cfg.auto.tap = 'zoom';
   if (!cfg.shift) cfg.shift = {on: false, rpm: 3000};
   if (!cfg.nightAccent) cfg.nightAccent = NIGHTS[0];
   if (!cfg.night) cfg.night = 'auto';
@@ -50,6 +53,21 @@ const PG = () => cfg.auto.pages;
 const TL = () => tgt === 'auto' ? (PG()[curPg] || (PG()[curPg] = {tiles: [], layout: 'raster'})).tiles : cfg.tiles;
 const setTL = l => { if (tgt === 'auto') PG()[curPg].tiles = l; else cfg.tiles = l; };
 const autoPages = () => Math.max(1, PG().filter(x => x.tiles.length).length);
+const COLS = 4, ROWS = 2;
+const pagePlaced = pg => { const u = {}; for (const t of pg.tiles) { if (!(t.w >= 1 && t.h >= 1 && t.x >= 0 && t.y >= 0 && t.x + t.w <= COLS && t.y + t.h <= ROWS)) return false; for (let i = t.x; i < t.x + t.w; i++) for (let j = t.y; j < t.y + t.h; j++) { if (u[i + ',' + j]) return false; u[i + ',' + j] = 1; } } return true; };
+// Fehlt der Platz im Raster (ältere Einstellungen), wird die Seite nach Anzahl sinnvoll aufgeteilt – genau wie im Auto
+function placePage(pg) {
+  if (pg.tiles.length > COLS * ROWS) pg.tiles.length = COLS * ROWS;
+  if (pagePlaced(pg)) return;
+  const n = pg.tiles.length, fk = pg.layout === 'fokus';
+  const r = n === 1 ? [[0, 0, 4, 2]] : n === 2 ? [[0, 0, 2, 2], [2, 0, 2, 2]] : n === 3 ? [[0, 0, 2, 2], [2, 0, 2, 1], [2, 1, 2, 1]] :
+    n === 4 && fk ? [[0, 0, 2, 2], [2, 0, 2, 1], [2, 1, 1, 1], [3, 1, 1, 1]] : n === 4 ? [[0, 0, 2, 1], [2, 0, 2, 1], [0, 1, 2, 1], [2, 1, 2, 1]] : pg.tiles.map((_, i) => [i % COLS, Math.floor(i / COLS), 1, 1]);
+  pg.tiles.forEach((t, i) => { [t.x, t.y, t.w, t.h] = r[i]; });
+}
+// passt ein Feld (x, y, w, h) auf die Seite, ohne eine andere Anzeige zu überdecken?
+const fits = (pg, x, y, w, h, skip) => x >= 0 && y >= 0 && w >= 1 && h >= 1 && x + w <= COLS && y + h <= ROWS && !pg.tiles.some(t => t !== skip && x < t.x + t.w && t.x < x + w && y < t.y + t.h && t.y < y + h);
+const freeCell = (pg, w, h) => { for (let y = 0; y <= ROWS - h; y++) for (let x = 0; x <= COLS - w; x++) if (fits(pg, x, y, w, h)) return [x, y]; return null; };
+const THEMES = [['klar', 'Werk klar'], ['cockpit', 'Cockpit'], ['karten', 'Karten']];
 // leere Seiten verschwinden, außer der, die gerade gefüllt wird
 function prunePages() {
   const keep = PG()[holdPg];
@@ -281,17 +299,15 @@ function renderGauges() {
   let h = '', f = '';
   if (au) {
     prunePages();
-    PG().forEach((pg, pi) => {
-      h += `<button class="pg-t" data-pg="${pi}">Seite ${pi + 1}<span>${pg.tiles.length} von 4${pg.layout === 'fokus' && pg.tiles.length > 1 ? ' · Fokus' : ''} · bearbeiten ›</span></button>`;
-      h += pg.tiles.map((t, i) => gaugeSvg(t, i).replace('<div class="g na"', `<div data-pg="${pi}" class="g na"`)).join('') || '<div class="empty" style="grid-column:1/-1">Noch leer. Tippe oben auf „bearbeiten“.</div>';
-    });
-    f = '<button class="btn solid" id="arrange">Anordnen</button><button class="btn" id="newPage">Neue Seite</button><div class="au-set"><p class="hint">So sieht das Auto die Anzeigen, Seite für Seite, mit höchstens vier Anzeigen je Seite. Tippe auf eine Seite, um ihre Anzeigen zu wählen, die Aufteilung zu ändern oder die Seite zu verschieben. Tippe auf eine Anzeige, um Stil und Farbe zu ändern oder sie auf eine andere Seite zu schieben. Dieselbe Anzeige darf auf mehreren Seiten stehen.</p></div>';
+    PG().forEach((pg, pi) => { h += `<div class="pg-t">Seite ${pi + 1}<span>${pg.tiles.length} ${pg.tiles.length === 1 ? 'Anzeige' : 'Anzeigen'}</span></div>` + pageGrid(pg, pi, 'pv'); });
+    f = '<button class="btn solid" id="openDash">Dashboard bearbeiten</button><div class="au-set"><p class="hint">So sieht das Auto die Seiten. Im Dashboard ziehst du Anzeigen aus der Liste auf die Seite, schiebst sie an ihren Platz und ziehst sie größer oder kleiner. Im Auto: Tipp auf eine Anzeige zeigt sie groß, Wischen blättert.</p></div>';
   } else {
     h = cfg.tiles.map(gaugeSvg).join('');
     f = '<button class="btn" id="editTiles">Anzeigen bearbeiten</button><button class="btn" id="arrange">Anordnen</button>';
   }
   $('#gauges').innerHTML = h || '<div class="empty" style="grid-column:1/-1">Noch keine Anzeigen gewählt.</div>';
   $('#liveFoot').innerHTML = f;
+  if (dashOpen) renderDash();
   const b = $('#band'); b.innerHTML = '<span class="arr"></span>' + '<i></i>'.repeat(16);
   updateGauges();
 }
@@ -304,7 +320,7 @@ function updateBand() {
   b.querySelectorAll('i').forEach((e, k) => e.className = k < lit ? (frac >= 1 || k >= 13 ? 'r' : k >= 8 ? 'a' : 'g') : '');
 }
 function updateGauges() {
-  $$('#gauges .g').forEach(g => {
+  $$('.g[data-id]').forEach(g => {
     const p = catById[g.dataset.id], v = live[g.dataset.id];
     const has = v != null;
     const frac = has ? Math.max(0, Math.min(1, (v - p.min) / (p.max - p.min))) : 0;
@@ -344,9 +360,8 @@ function updateGauges() {
   updateBand();
 }
 $('#gauges').addEventListener('click', e => {
-  const pt = e.target.closest('.pg-t'); if (pt) return pageSheet(+pt.dataset.pg);
+  const dg = e.target.closest('.dgrid'); if (dg) return openDash(+dg.dataset.pg);
   const g = e.target.closest('.g'); if (!g) return;
-  if (g.dataset.pg !== undefined) { curPg = +g.dataset.pg; holdPg = -1; }
   tileSheet(+g.dataset.i);
 });
 $('#liveTabs').addEventListener('click', e => { const b = e.target.closest('[data-tgt]'); if (b) { tgt = b.dataset.tgt; renderGauges(); } });
@@ -364,13 +379,154 @@ function tileSheet(i) {
   let h = '<div class="fb-l">Stil</div><div class="chips">' + STYLES.map(s => `<button class="chip ${t.s === s[0] ? 'on' : ''}" data-ts="${s[0]}" data-i="${i}">${s[1]}</button>`).join('') + '</div>';
   const tc = ['akzent', 'temp', 'ampel'].includes(t.c) ? t.c : 'auto';
   h += '<div class="fb-l">Farbe</div><div class="chips">' + TONES.map(s => `<button class="chip ${tc === s[0] ? 'on' : ''}" data-tc="${s[0]}" data-i="${i}">${s[1]}</button>`).join('') + '</div>';
-  h += '<div class="fb-l">Reihenfolge</div><div class="chips">' +
+  if (tgt !== 'auto') h += '<div class="fb-l">Reihenfolge</div><div class="chips">' +
     `<button class="chip" data-tm="-1" data-i="${i}">Nach vorn</button><button class="chip" data-tm="1" data-i="${i}">Nach hinten</button><button class="chip" data-tm="0" data-i="${i}">Entfernen</button>${tgt === 'auto' ? `<button class="chip" data-tp="-1" data-i="${i}">Auf die Seite davor</button><button class="chip" data-tp="1" data-i="${i}">Auf die Seite danach</button><button class="chip" data-tp="neu" data-i="${i}">Auf eigene Seite</button>` : ''}</div>`;
+  else h += '<div class="fb-l">Anzeige</div><div class="chips"><button class="chip" data-tm="0" data-i="' + i + '">Von der Seite nehmen</button></div>';
   if (t.id[0] === 'X') h += '<div class="fb-l">Spitzenwerte</div><div class="chips"><button class="chip" data-act="peakReset">Jetzt zurücksetzen</button></div><p class="hint">Spitzenwerte gelten für die laufende Fahrt und beginnen mit jeder neuen Fahrt von vorn.</p>';
   if (t.id === 'ZH') h += '<div class="fb-l">Messungen</div><div class="chips"><button class="chip" data-act="sprShow">Letzte Zeiten ansehen</button></div>';
   h += `<p class="hint">Bereich der Anzeige: ${de(p.min, p.d)} bis ${de(p.max, p.d)} ${esc(p.u)}${p.hi != null ? ' · Warnung über ' + de(p.hi, p.d) : ''}${p.lo != null ? ' · Warnung unter ' + de(p.lo, p.d) : ''}</p>`;
   openSheet(p.n, h);
 }
+/* ---------- Dashboard für Android Auto: Raster 4 × 2, Anzeigen ziehen, schieben, größer ziehen ---------- */
+let dashOpen = false, dSel = -1;
+const carAspect = () => { const a = N && N.carAspect ? +N.carAspect() : 0; return a > 1.2 && a < 4 ? a : 1.93; };
+// eine Seite als Raster; cls 'pv' = Vorschau in Live, 'ed' = bearbeitbar
+function pageGrid(pg, pi, cls) {
+  let h = `<div class="dgrid ${cls} th-${cfg.auto.theme}" data-pg="${pi}" style="aspect-ratio:${carAspect()}">`;
+  if (cls === 'ed') for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) h += `<i class="dbg" style="grid-column:${x + 1};grid-row:${y + 1}"></i>`;
+  pg.tiles.forEach((t, i) => {
+    const rd = ['bogen', 'tacho', 'zeiger', 'segment', 'ring'].includes(t.s || 'bogen');
+    h += `<div class="dc${rd ? ' rd' : ''}${cls === 'ed' && i === dSel ? ' sel' : ''}" data-i="${i}" style="grid-column:${t.x + 1}/span ${t.w};grid-row:${t.y + 1}/span ${t.h}">${gaugeSvg(t, i)}${cls === 'ed' && i === dSel ? '<b class="dh" data-drag="size"></b>' : ''}</div>`;
+  });
+  return h + (cls === 'ed' ? '<i class="dslot" hidden></i>' : '') + '</div>';
+}
+function openDash(pi) {
+  tgt = 'auto'; if (!PG().length) PG().push({tiles: [], layout: 'raster'});
+  curPg = Math.max(0, Math.min(pi || 0, PG().length - 1)); holdPg = curPg; dSel = -1; dashOpen = true;
+  N && N.landscape && N.landscape(true);
+  $('#dash').hidden = false; document.body.classList.add('dash-on'); renderDash();
+}
+function closeDash() {
+  dashOpen = false; holdPg = -1; $('#dash').hidden = true; document.body.classList.remove('dash-on');
+  N && N.landscape && N.landscape(false);
+  prunePages(); saveCfg(); renderGauges();
+}
+function renderDash() {
+  if (!PG()[curPg]) curPg = Math.max(0, PG().length - 1);
+  if (!PG().length) { PG().push({tiles: [], layout: 'raster'}); curPg = 0; }
+  const pg = PG()[curPg], used = new Set(pg.tiles.map(t => t.id)), known = st.s === 2;
+  const rows = cat.slice().sort((a, b) => ((b.sup === true) - (a.sup === true)));
+  const sc = $('#dTray') ? $('#dTray').scrollTop : 0;
+  const t = pg.tiles[dSel], c = t && catById[t.id], sty = Object.fromEntries(STYLES);
+  const sizes = [[1, 1], [2, 1], [1, 2], [2, 2], [4, 1], [4, 2]];
+  let h = `<div class="d-tray"><div class="d-h">Anzeigen</div><div class="d-list" id="dTray">` +
+    rows.map(p => `<div class="d-chip${used.has(p.id) ? ' used' : ''}${known && p.sup === false ? ' off' : ''}" data-add="${p.id}"><i data-drag="new">⠿</i><span>${esc(p.k || p.n)}</span></div>`).join('') + '</div></div>';
+  h += `<div class="d-main"><div class="d-top"><b>Seite ${curPg + 1} <small>von ${PG().length}</small></b><button class="chip" data-dact="theme">Stil: ${Object.fromEntries(THEMES)[cfg.auto.theme]} ›</button><button class="btn solid" data-dact="done">Fertig</button></div>` +
+    `<div class="d-stage" id="dStage">${pageGrid(pg, curPg, 'ed')}</div>` +
+    `<div class="d-pages" id="dPages">` + PG().map((q, k) => `<div class="d-pg${k === curPg ? ' on' : ''}" data-dpg="${k}" data-drag="page"><em>${k + 1}</em>${q.tiles.map(x => `<u style="grid-column:${x.x + 1}/span ${x.w};grid-row:${x.y + 1}/span ${x.h}"></u>`).join('')}</div>`).join('') +
+    `<button class="d-add" data-dact="addPage">+</button>${PG().length > 1 ? '<button class="d-del" data-dact="delPage">Seite löschen</button>' : ''}</div></div>`;
+  h += '<div class="d-side">' + (t && c ? `<div class="d-h">${esc(c.k || c.n)}</div><button class="chip" data-dact="style">${sty[t.s] || 'Bogen'} ›</button><div class="d-l">Größe</div><div class="d-sz">` +
+    sizes.map(z => `<button class="chip${t.w === z[0] && t.h === z[1] ? ' on' : ''}" data-dsz="${z[0]},${z[1]}">${z[0] === 4 && z[1] === 2 ? 'Ganze Seite' : z[0] + ' × ' + z[1]}</button>`).join('') + '</div><button class="chip" data-dact="remove">Entfernen</button>' :
+    '<div class="d-h">So geht’s</div><p>Anzeige links am Griff ⠿ ins Raster ziehen oder antippen.</p><p>Im Raster: antippen zum Auswählen, ziehen zum Verschieben, am Punkt größer ziehen.</p><p>Auf eine andere Seite: unten auf die Seite ziehen.</p>') + '</div>';
+  $('#dash').innerHTML = h;
+  if ($('#dTray')) $('#dTray').scrollTop = sc;
+  updateGauges();
+}
+// eine Anzeige neu auf die Seite setzen: erst möglichst groß, sonst ein Feld
+function dashAdd(id, at) {
+  const pg = PG()[curPg], def = id === 'ZH' || id[0] === 'X' ? 'zahl' : 'bogen';
+  let x, y, w = 1, h = 1;
+  if (at) { [x, y] = at; if (!fits(pg, x, y, 1, 1)) return toast('Dieses Feld ist belegt'); }
+  else { const f = !pg.tiles.length ? (w = 2, h = 2, [0, 0]) : freeCell(pg, 2, 1) && (w = 2, freeCell(pg, 2, 1)) || freeCell(pg, 1, 1); if (!f) return toast('Die Seite ist voll. Mach eine Anzeige kleiner oder nimm eine neue Seite'); [x, y] = f; }
+  pg.tiles.push({id, s: def, x, y, w, h}); dSel = pg.tiles.length - 1; saveCfg(); renderDash();
+}
+(() => {
+  const el = $('#dash'); let d = null;
+  const grid = () => el.querySelector('.dgrid.ed');
+  const cellAt = (cx, cy) => { const b = grid().getBoundingClientRect(); return [Math.floor((cx - b.left) / (b.width / COLS)), Math.floor((cy - b.top) / (b.height / ROWS)), cx >= b.left && cx <= b.right && cy >= b.top && cy <= b.bottom]; };
+  const slot = (x, y, w, h, ok) => { const sl = el.querySelector('.dslot'); if (!sl) return; if (x == null) { sl.hidden = true; return; } sl.hidden = false; sl.className = 'dslot' + (ok === 2 ? ' swap' : ok ? '' : ' bad'); sl.style.gridColumn = (x + 1) + '/span ' + w; sl.style.gridRow = (y + 1) + '/span ' + h; };
+  // wohin würde die Bewegung führen?
+  const plan = (cx, cy) => {
+    const pg = PG()[curPg], [gx, gy, inside] = cellAt(cx, cy);
+    if (d.kind === 'new') return inside ? {x: gx, y: gy, w: 1, h: 1, ok: fits(pg, gx, gy, 1, 1) ? 1 : 0} : null;
+    const t = pg.tiles[d.i]; if (!t) return null;
+    if (d.kind === 'size') { const w = Math.max(1, Math.min(COLS - t.x, gx - t.x + 1)), h = Math.max(1, Math.min(ROWS - t.y, gy - t.y + 1)); return {x: t.x, y: t.y, w, h, ok: fits(pg, t.x, t.y, w, h, t) ? 1 : 0}; }
+    if (!inside) return null;
+    const x = Math.max(0, Math.min(COLS - t.w, gx - d.ox)), y = Math.max(0, Math.min(ROWS - t.h, gy - d.oy));
+    if (fits(pg, x, y, t.w, t.h, t)) return {x, y, w: t.w, h: t.h, ok: 1};
+    const o = pg.tiles.find(q => q !== t && gx >= q.x && gx < q.x + q.w && gy >= q.y && gy < q.y + q.h);
+    return o ? {x: o.x, y: o.y, w: o.w, h: o.h, ok: 2, swap: o} : {x, y, w: t.w, h: t.h, ok: 0};
+  };
+  el.addEventListener('pointerdown', e => {
+    const hd = e.target.closest('[data-drag]'), dc = e.target.closest('.dgrid.ed .dc');
+    if (!hd && !dc) return;
+    const kind = hd ? hd.dataset.drag : 'move';
+    d = {kind, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false};
+    if (kind === 'new') { d.id = hd.parentElement.dataset.add; d.src = hd.parentElement; }
+    else if (kind === 'page') { d.pg = +hd.dataset.dpg; d.src = hd; }
+    else { d.src = dc || hd.parentElement; d.i = +d.src.dataset.i; const t = PG()[curPg].tiles[d.i], [gx, gy] = cellAt(e.clientX, e.clientY); d.ox = Math.max(0, Math.min(t.w - 1, gx - t.x)); d.oy = Math.max(0, Math.min(t.h - 1, gy - t.y)); }
+    e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  el.addEventListener('pointermove', e => {
+    if (!d) return;
+    d.x = e.clientX; d.y = e.clientY;
+    if (!d.moved && Math.hypot(d.x - d.x0, d.y - d.y0) < 9) return;
+    if (!d.moved) { d.moved = true; d.src.classList.add('drag'); if (d.kind === 'new') { d.ghost = document.createElement('div'); d.ghost.className = 'd-ghost'; d.ghost.textContent = d.src.textContent.replace('⠿', ''); el.appendChild(d.ghost); } }
+    if (d.kind === 'new') { d.ghost.style.left = d.x + 'px'; d.ghost.style.top = d.y + 'px'; }
+    else if (d.kind === 'move') d.src.style.transform = `translate(${d.x - d.x0}px,${d.y - d.y0}px) scale(.96)`;
+    else if (d.kind === 'page') d.src.style.transform = `translateX(${d.x - d.x0}px)`;
+    if (d.kind !== 'page') { const pl = plan(d.x, d.y); d.pl = pl; if (pl) slot(pl.x, pl.y, pl.w, pl.h, pl.ok); else slot(null); }
+  });
+  const end = e => {
+    if (!d) return;
+    const q = d; d = null;
+    if (q.ghost) q.ghost.remove();
+    if (q.src) { q.src.classList.remove('drag'); q.src.style.transform = ''; }
+    slot(null);
+    if (e.type === 'pointercancel') return;
+    const pg = PG()[curPg];
+    if (!q.moved) {
+      // Tipp
+      if (q.kind === 'new') dashAdd(q.id);
+      else if (q.kind === 'page') { curPg = q.pg; holdPg = curPg; dSel = -1; renderDash(); }
+      else if (q.kind === 'move') { dSel = dSel === q.i ? -1 : q.i; renderDash(); }
+      return;
+    }
+    if (q.kind === 'page') {
+      const th = [...el.querySelectorAll('.d-pg')].filter(x => x !== q.src); let to = th.length;
+      for (let k = 0; k < th.length; k++) { const b = th[k].getBoundingClientRect(); if (q.x < b.left + b.width / 2) { to = k; break; } }
+      const P = PG(), cur = P[curPg], x = P.splice(q.pg, 1)[0]; P.splice(to, 0, x); curPg = P.indexOf(cur); holdPg = curPg; saveCfg(); return renderDash();
+    }
+    // auf eine Seite unten gezogen: Anzeige wandert dorthin
+    const over = document.elementFromPoint(q.x, q.y), thumb = over && over.closest('.d-pg');
+    if (thumb && q.kind === 'move' && +thumb.dataset.dpg !== curPg) {
+      const t = pg.tiles[q.i], dst = PG()[+thumb.dataset.dpg]; let f = freeCell(dst, t.w, t.h), w = t.w, h = t.h;
+      if (!f) { f = freeCell(dst, 1, 1); w = h = 1; }
+      if (!f) return toast('Seite ' + (+thumb.dataset.dpg + 1) + ' ist voll');
+      pg.tiles.splice(q.i, 1); dst.tiles.push(Object.assign(t, {x: f[0], y: f[1], w, h})); dSel = -1; saveCfg(); toast('Auf Seite ' + (+thumb.dataset.dpg + 1) + ' verschoben'); return renderDash();
+    }
+    const pl = q.pl;
+    if (!pl || !pl.ok) { if (pl) toast(q.kind === 'size' ? 'So groß passt sie nicht – da steht schon eine Anzeige' : 'Dort ist kein Platz'); return renderDash(); }
+    if (q.kind === 'new') return dashAdd(q.id, [pl.x, pl.y]);
+    const t = pg.tiles[q.i];
+    if (pl.swap) { const o = pl.swap, r = [t.x, t.y, t.w, t.h]; [t.x, t.y, t.w, t.h] = [o.x, o.y, o.w, o.h]; [o.x, o.y, o.w, o.h] = r; }
+    else { t.x = pl.x; t.y = pl.y; t.w = pl.w; t.h = pl.h; }
+    dSel = q.i; saveCfg(); renderDash();
+  };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  el.addEventListener('click', e => {
+    const b = e.target.closest('[data-dact],[data-dsz]'); if (!b) return;
+    const pg = PG()[curPg], t = pg.tiles[dSel], a = b.dataset.dact;
+    if (b.dataset.dsz && t) { const [w, h] = b.dataset.dsz.split(',').map(Number); let x = Math.min(t.x, COLS - w), y = Math.min(t.y, ROWS - h); if (!fits(pg, x, y, w, h, t)) { const sv = pg.tiles.splice(dSel, 1)[0], f = freeCell(pg, w, h); pg.tiles.splice(dSel, 0, sv); if (!f) return toast('Dafür ist auf der Seite kein Platz frei'); [x, y] = f; } Object.assign(t, {x, y, w, h}); saveCfg(); return renderDash(); }
+    if (a === 'done') return closeDash();
+    if (a === 'theme') { const k = THEMES.findIndex(x => x[0] === cfg.auto.theme); cfg.auto.theme = THEMES[(k + 1) % THEMES.length][0]; saveCfg(); return renderDash(); }
+    if (a === 'addPage') { if (PG().length >= 12) return toast('Mehr als zwölf Seiten gehen nicht'); PG().push({tiles: [], layout: 'raster'}); curPg = holdPg = PG().length - 1; dSel = -1; saveCfg(); return renderDash(); }
+    if (a === 'delPage') { PG().splice(curPg, 1); curPg = Math.max(0, curPg - 1); holdPg = curPg; dSel = -1; saveCfg(); return renderDash(); }
+    if (a === 'remove' && t) { pg.tiles.splice(dSel, 1); dSel = -1; saveCfg(); return renderDash(); }
+    if (a === 'style' && t) return tileSheet(dSel);
+  });
+})();
+
 /* ---------- Anordnen: Liste mit Ziehen und direkter Platzwahl ---------- */
 let arrOpen = null; // aufgeklappte Platzwahl: {k: 'i' | 'p', pg, i}
 const arrPages = () => tgt === 'auto' ? PG() : [{tiles: cfg.tiles}];
@@ -480,13 +636,14 @@ function editTiles() {
 }
 $('#liveFoot').addEventListener('click', e => {
   if (e.target.id === 'editTiles') return editTiles();
+  if (e.target.id === 'openDash') return openDash(0);
   if (e.target.id === 'arrange') { arrOpen = null; return arrangeSheet(); }
   if (e.target.id === 'newPage') { PG().push({tiles: [], layout: 'raster'}); curPg = holdPg = PG().length - 1; renderGauges(); editTiles(); }
 });
 
 /* ---------- Sheet ---------- */
 function openSheet(t, html) { $('#sheetTitle').textContent = t; $('#sheetBody').innerHTML = html; $('#sheet').hidden = false; $('#sheet .sheet-in').scrollTop = 0; }
-function closeSheet() { $('#sheet').hidden = true; if (holdPg >= 0 && tgt === 'auto') { holdPg = -1; if (view === 'live') renderGauges(); saveCfg(); } }
+function closeSheet() { $('#sheet').hidden = true; if (holdPg >= 0 && tgt === 'auto' && !dashOpen) { holdPg = -1; if (view === 'live') renderGauges(); saveCfg(); } }
 $('#sheetClose').addEventListener('click', closeSheet);
 $('#sheet').addEventListener('click', e => {
   if (e.target.id === 'sheet') return closeSheet();
@@ -518,7 +675,8 @@ $('#sheet').addEventListener('click', e => {
         const t = L.splice(i, 1)[0]; if (m < 0) q.tiles.push(t); else q.tiles.unshift(t);
       } else return;
     }
-    holdPg = -1; saveCfg(); renderGauges(); closeSheet();
+    if (dashOpen) { dSel = -1; holdPg = curPg; } else holdPg = -1;
+    saveCfg(); renderGauges(); closeSheet();
   }
   if (d.tp !== undefined) {
     // Anzeige auf eine andere Seite schieben
@@ -972,6 +1130,8 @@ function renderSettings() {
   h += '<div class="sec-t">Android Auto</div>';
   const pgs = autoPages(), pgChips = (k, cur) => '<div class="chips">' + [0, ...Array.from({length: pgs}, (_, i) => i + 1)].map(n => `<button class="chip ${cur === n ? 'on' : ''}" data-${k}="${n}">${n ? n : 'Aus'}</button>`).join('') + '</div>';
   h += row('Anzeigen im Auto', PG().reduce((n, x) => n + x.tiles.length, 0) + ' Anzeigen auf ' + pgs + (pgs === 1 ? ' Seite' : ' Seiten') + ', jede Seite frei zusammengestellt', '<button class="btn" data-act="autoEdit">Einrichten</button>');
+  h += '<div class="set col"><div class="l">Aussehen im Auto<small>Werk klar: ruhig und dünn. Cockpit: Rundinstrumente mit Tiefe. Karten: große Zahlen auf Kacheln</small></div><div class="chips">' + THEMES.map(n => `<button class="chip ${cfg.auto.theme === n[0] ? 'on' : ''}" data-ath="${n[0]}">${n[1]}</button>`).join('') + '</div></div>';
+  h += '<div class="set col"><div class="l">Tipp auf eine Anzeige im Auto<small>Groß zeigen: die Anzeige füllt den Bildschirm, ein zweiter Tipp führt zurück. Blättern geht dann per Wischen oder über den Pfeil</small></div><div class="chips">' + [['zoom', 'Groß zeigen'], ['seite', 'Weiterblättern']].map(n => `<button class="chip ${cfg.auto.tap === n[0] ? 'on' : ''}" data-atap="${n[0]}">${n[1]}</button>`).join('') + '</div></div>';
   h += row('Leuchtband zur Drehzahl', 'Lichtleiste oben im Autobild: füllt sich bis zur Schaltdrehzahl und blinkt darüber', sw('aBand', cfg.auto.band));
   h += '<div class="set col"><div class="l">Seite im Stand<small>Wechselt von selbst dorthin, sobald das Auto steht – zum Beispiel zu den Temperaturen</small></div>' + pgChips('sp', cfg.auto.standPage) + '</div>';
   h += '<div class="set col"><div class="l">Seite bei Fahrt<small>Wechselt beim Losfahren dorthin – zum Beispiel zu Tempo und Drehzahl</small></div>' + pgChips('dp', cfg.auto.drivePage) + '</div>';
@@ -1051,6 +1211,8 @@ $('#settings').addEventListener('click', e => {
     const d = cd.dataset;
     if (d.sp !== undefined) { cfg.auto.standPage = +d.sp; saveCfg(); return renderSettings(); }
     if (d.dp !== undefined) { cfg.auto.drivePage = +d.dp; saveCfg(); return renderSettings(); }
+    if (d.ath) { cfg.auto.theme = d.ath; saveCfg(); return renderSettings(); }
+    if (d.atap) { cfg.auto.tap = d.atap; saveCfg(); return renderSettings(); }
     if (d.srpm) { cfg.shift.rpm = +d.srpm; saveCfg(); return renderSettings(); }
     if (d.night) { cfg.night = d.night; saveCfg(); return renderSettings(); }
     if (d.ncol) { cfg.nightAccent = d.ncol; saveCfg(); return renderSettings(); }
@@ -1061,7 +1223,7 @@ $('#settings').addEventListener('click', e => {
     case 'dev': return pickDevice();
     case 'setBack': setCat = null; renderSettings(); return window.scrollTo(0, 0);
     case 'playUpd': return N.openUrl('https://play.google.com/store/apps/details?id=de.hitzler.motorwerk');
-    case 'autoEdit': tgt = 'auto'; show('live'); return renderGauges();
+    case 'autoEdit': tgt = 'auto'; show('live'); renderGauges(); return openDash(0);
     case 'sprint': return sprintSheet();
     case 'carBt': return pickCarBt();
     case 'perm': return N && N.requestPerms();
@@ -1104,6 +1266,9 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. ' + (U ? 'Neue Versionen findet MotorWerk bei jedem Öffnen selbst.' : 'Neue Versionen kommen über Google Play.')}
 ];
 const NEWS = [
+  {v: '3.0', art: 'car', t: 'Dein Dashboard fürs Auto', p: 'Neu: ein Dashboard im Querformat, so breit wie das Autodisplay. Zieh Anzeigen aus der Liste ins Raster, schieb sie an ihren Platz und zieh sie größer oder kleiner – von einem Feld bis zur ganzen Seite. Live › Android Auto › Dashboard bearbeiten.'},
+  {v: '3.0', art: 'gauges', t: 'Drei Aussehen', p: 'Werk klar, Cockpit mit Rundinstrumenten und Tiefe, oder Karten mit großen Zahlen. Umschalten im Dashboard oben oder in den Einstellungen unter Android Auto.'},
+  {v: '3.0', art: 'car', t: 'Im Auto: Tippen und Wischen', p: 'Ein Tipp auf eine Anzeige zeigt sie groß, ein zweiter Tipp führt zurück. Geblättert wird per Wischen oder über den Pfeil oben. Wer lieber per Tipp blättert, stellt das in den Einstellungen um.'},
   {v: '2.2', art: 'car', t: 'Anordnen per Ziehen', p: 'Unter Live gibt es jetzt „Anordnen“: eine Liste aller Seiten und Anzeigen. Halte den Griff und zieh eine Anzeige oder eine ganze Seite an ihren Platz – oder tippe auf „Seite“ bzw. „Platz“ und wähle das Ziel direkt, zum Beispiel Seite 5 an Platz 1.'},
   {v: '2.1', art: 'gauges', t: 'Einstellungen aufgeräumt', p: 'Die Einstellungen sind jetzt in Bereiche gegliedert: Verbindung, Android Auto, Schalten & Messen, Aussehen, Fahrten & Warnungen, Berechtigungen, Updates, Info & Hilfe. Unter „Updates“ kommst du direkt zu MotorWerk im Play Store.'},
   {v: '2.1', art: 'gauges', t: 'Farbe nach Wert – auch im Auto', p: 'Temperaturen laufen jetzt von Blau (kalt) über Grün nach Rot (heiß), Drehzahl, Last und Ladedruck von Grün über Gelb nach Rot. Am Handy und in Android Auto gleich. Pro Anzeige änderbar: Anzeige antippen, „Farbe“.'},
@@ -1351,6 +1516,7 @@ window.onBack = () => {
     else $(id).hidden = true;
     return true;
   }
+  if (dashOpen && $('#sheet').hidden) { closeDash(); return true; }
   if (view === 'set' && setCat != null) { setCat = null; renderSettings(); return true; }
   if (view !== 'live') { show('live'); return true; }
   return false;

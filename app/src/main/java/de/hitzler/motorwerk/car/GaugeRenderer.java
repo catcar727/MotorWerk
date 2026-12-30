@@ -28,6 +28,7 @@ public final class GaugeRenderer {
     private final Typeface light = Typeface.create("sans-serif-light", Typeface.NORMAL);
     private final Typeface reg = Typeface.create("sans-serif", Typeface.NORMAL);
     private final Typeface med = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+    private final Typeface bold = Typeface.create("sans-serif", Typeface.BOLD);
     private final RectF oval = new RectF();
 
     public static int pages(JSONObject cfg) {
@@ -98,26 +99,88 @@ public final class GaugeRenderer {
         }
         Prefs.Page pg = pgs.get(page % pages);
         List<Prefs.Tile> tiles = pg.tiles;
-        int first = 0, n = tiles.size();
+        String theme = Prefs.autoTheme(cfg);
+        setTheme(theme, night);
         float aw = right - left, ah = bottom - top;
-        if ("fokus".equals(pg.layout) && n >= 2 && aw > ah) {
-            // Eine große Anzeige links, die übrigen rechts untereinander
-            float bw = aw * (n == 2 ? 0.62f : 0.58f);
-            tile(c, tiles.get(first), left, top, bw, ah, dp, acc);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1 * dp); p.setColor(DIM);
-            c.drawLine(left + bw, top + ah * 0.08f, left + bw, bottom - ah * 0.08f, p);
-            float rh = ah / (n - 1);
-            for (int i = 1; i < n; i++) tile(c, tiles.get(first + i), left + bw, top + (i - 1) * rh, aw - bw, rh, dp, acc);
+        // Geometrie merken, damit ein Tipp der Anzeige darunter zugeordnet werden kann
+        gl = left; gt = top; gw = aw / Prefs.COLS; gh = ah / Prefs.ROWS; lastTiles = tiles;
+        if (zoom >= tiles.size()) zoom = -1;
+        if (zoom >= 0) {
+            // eine Anzeige groß, die anderen ruhen
+            plate(c, theme, tiles.get(zoom), left, top, aw, ah, dp);
+            tile(c, tiles.get(zoom), left, top, aw, ah, dp, acc);
             return;
         }
-        int cols, rows;
-        if (n == 1) { cols = 1; rows = 1; }
-        else if (n == 2) { if (aw >= ah) { cols = 2; rows = 1; } else { cols = 1; rows = 2; } }
-        else if (n == 3) { if (aw / ah > 1.25f) { cols = 3; rows = 1; } else { cols = 1; rows = 3; } }
-        else { if (aw / ah > 2.9f) { cols = 4; rows = 1; } else { cols = 2; rows = 2; } }
-        float cw = aw / cols, ch = ah / rows;
-        for (int i = 0; i < n; i++) tile(c, tiles.get(first + i), left + (i % cols) * cw, top + (i / cols) * ch, cw, ch, dp, acc);
+        for (Prefs.Tile t : tiles) {
+            float x = left + t.x * gw, y = top + t.y * gh, tw = t.w * gw, th = t.h * gh;
+            plate(c, theme, t, x, y, tw, th, dp);
+            tile(c, t, x, y, tw, th, dp, acc);
+        }
     }
+
+    // ---------------------------------------------------------------- Tipp und Großansicht
+    private float gl, gt, gw = 1, gh = 1;
+    private List<Prefs.Tile> lastTiles;
+    /** Index der groß gezeigten Anzeige, -1 = normale Seite. */
+    public int zoom = -1;
+
+    /** Welche Anzeige der aktuellen Seite liegt an dieser Stelle? -1 = keine. */
+    public int hit(float px, float py) {
+        if (lastTiles == null) return -1;
+        int cx = (int) Math.floor((px - gl) / gw), cy = (int) Math.floor((py - gt) / gh);
+        for (int i = 0; i < lastTiles.size(); i++) {
+            Prefs.Tile t = lastTiles.get(i);
+            if (cx >= t.x && cx < t.x + t.w && cy >= t.y && cy < t.y + t.h) return i;
+        }
+        return -1;
+    }
+
+    // ---------------------------------------------------------------- Aussehen
+    private Typeface valTf;
+    private boolean glow;
+
+    private void setTheme(String theme, boolean night) {
+        valTf = light; glow = false;
+        if ("cockpit".equals(theme)) {
+            valTf = med; glow = true;
+            TX2 = night ? 0xff808894 : 0xffb8c2d0; MU = night ? 0xff5d646e : 0xff8a94a3; DIM = night ? 0xff1c2128 : 0xff262d37; LINE = night ? 0xff2a3038 : 0xff39404a;
+        } else if ("karten".equals(theme)) {
+            valTf = bold;
+            DIM = night ? 0xff22252a : 0xff2c3037; LINE = night ? 0xff2c3037 : 0xff3a3f47;
+        }
+    }
+
+    private static boolean round(String style) {
+        switch (style) { case "bogen": case "tacho": case "zeiger": case "segment": case "ring": return true; }
+        return false;
+    }
+
+    /** Hintergrund einer Anzeige je nach Aussehen: Cockpit = Instrument mit Tiefe, Karten = Kachel. */
+    private void plate(Canvas c, String theme, Prefs.Tile t, float x, float y, float w, float h, float dp) {
+        if ("karten".equals(theme)) {
+            p.setStyle(Paint.Style.FILL); p.setColor(nightNow ? 0xff0f1114 : 0xff15171b);
+            rr(c, x + 5 * dp, y + 5 * dp, x + w - 5 * dp, y + h - 5 * dp, 20 * dp);
+        } else if ("cockpit".equals(theme)) {
+            float cx = x + w / 2, cy = y + h / 2, s = Math.min(w, h) * 0.95f;
+            p.setStyle(Paint.Style.FILL);
+            if (round(t.style == null ? "bogen" : t.style)) {
+                float gy = cy + ("bogen".equals(t.style) || "segment".equals(t.style) ? s * 0.03f : "tacho".equals(t.style) ? s * 0.02f : "zeiger".equals(t.style) ? -s * 0.01f : 0);
+                int[] col = {0xff05070a, 0xff090c11, 0xff0e1218, 0xff141a22, 0xff19202a};
+                float[] rad = {0.515f, 0.47f, 0.38f, 0.27f, 0.15f};
+                for (int i = 0; i < col.length; i++) { p.setColor(col[i]); c.drawCircle(cx, gy, s * rad[i], p); }
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * dp); p.setColor(0xff262d37);
+                c.drawCircle(cx, gy, s * 0.515f, p);
+            } else {
+                p.setColor(0xff0a0d12);
+                rr(c, x + 5 * dp, y + 5 * dp, x + w - 5 * dp, y + h - 5 * dp, 20 * dp);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * dp); p.setColor(0xff232a34);
+                rr(c, x + 5 * dp, y + 5 * dp, x + w - 5 * dp, y + h - 5 * dp, 20 * dp);
+            }
+        }
+    }
+
+    private final RectF rrBox = new RectF();
+    private void rr(Canvas c, float l, float t, float r, float b, float rad) { rrBox.set(l, t, r, b); c.drawRoundRect(rrBox, rad, rad, p); }
 
     /** Leuchtband zur Drehzahl: füllt sich bis zur Schaltdrehzahl, blinkt darüber; davor der Schalthinweis. */
     private void band(Canvas c, float l, float t, float r, float dp, int acc, double shiftRpm, boolean hints) {
@@ -245,7 +308,16 @@ public final class GaugeRenderer {
     private void arcTone(Canvas c, float cx, float cy, float rad, float sw, float start, float sweep, double frac, String mode, Pid pid, int acc, boolean round) {
         int n = Math.max(12, Math.round(sweep / 5f));
         oval.set(cx - rad, cy - rad, cx + rad, cy + rad);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(sw);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT);
+        if (glow && round && frac > 0.004) {
+            // weicher Schein: derselbe Bogen breiter und durchscheinend
+            for (int g = 0; g < 2; g++) {
+                p.setStrokeWidth(sw * (g == 0 ? 2.6f : 1.7f));
+                p.setColor((nt(tone(mode, pid, frac, acc)) & 0x00ffffff) | (g == 0 ? 0x22000000 : 0x38000000));
+                c.drawArc(oval, start, sweep * (float) frac, false, p);
+            }
+        }
+        p.setStrokeWidth(sw);
         for (int k = 0; k < n; k++) {
             double f0 = (double) k / n, f1 = Math.min(frac, (double) (k + 1) / n);
             if (f1 <= f0) break;
@@ -343,7 +415,7 @@ public final class GaugeRenderer {
                 c.drawCircle(cx, gy, s * 0.028f, p);
                 p.setColor(BG);
                 c.drawCircle(cx, gy, s * 0.012f, p);
-                text(c, val, cx, gy + rad * 0.56f, s * 0.15f, light, vcol);
+                text(c, val, cx, gy + rad * 0.56f, s * 0.15f, valTf, vcol);
                 text(c, pid.kurz, cx, gy + rad * 0.56f + s * 0.085f, Math.max(12 * dp, s * 0.06f), med, TX2);
                 text(c, (k ? "×1000 " : "") + unitLine, cx, gy - rad * 0.3f, Math.max(11 * dp, s * 0.052f), reg, MU);
                 break;
@@ -368,7 +440,7 @@ public final class GaugeRenderer {
                 p.setStyle(Paint.Style.FILL);
                 p.setColor(TX);
                 c.drawCircle(cx, gy, s * 0.022f, p);
-                text(c, val, cx, gy + rad * 0.66f, s * 0.18f, light, vcol);
+                text(c, val, cx, gy + rad * 0.66f, s * 0.18f, valTf, vcol);
                 text(c, pid.kurz + (unitLine.isEmpty() ? "" : " · " + unitLine), cx, gy + rad * 0.66f + s * 0.1f, small, reg, MU);
                 break;
             }
@@ -389,7 +461,7 @@ public final class GaugeRenderer {
                     c.drawArc(oval, START + i * each + gap / 2, each - gap, false, p);
                 }
                 p.setStrokeCap(Paint.Cap.ROUND);
-                text(c, val, cx, gy + s * 0.075f, s * (val.length() >= 4 ? 0.21f : 0.28f), light, vcol);
+                text(c, val, cx, gy + s * 0.075f, s * (val.length() >= 4 ? 0.21f : 0.28f), valTf, vcol);
                 text(c, unitLine, cx, gy + s * 0.18f, small, reg, MU);
                 text(c, pid.kurz, cx, gy + rad * 0.98f, lab, med, TX2);
                 break;
@@ -407,7 +479,7 @@ public final class GaugeRenderer {
                     else { p.setColor(col); c.drawArc(oval, -90, 360 * (float) frac, false, p); }
                 }
                 text(c, pid.kurz, cx, cy - s * 0.17f, lab, med, TX2);
-                text(c, val, cx, cy + s * 0.09f, s * (val.length() >= 4 ? 0.22f : 0.3f), light, vcol);
+                text(c, val, cx, cy + s * 0.09f, s * (val.length() >= 4 ? 0.22f : 0.3f), valTf, vcol);
                 text(c, unitLine, cx, cy + s * 0.21f, small, reg, MU);
                 break;
             }
@@ -426,7 +498,7 @@ public final class GaugeRenderer {
                 double deg = 180 + 180 * frac;
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.4f * dp); p.setColor(TX);
                 if (has) c.drawLine(ax(cx, rad - sw * 0.75f, deg), ay(gy, rad - sw * 0.75f, deg), ax(cx, rad + sw * 0.75f, deg), ay(gy, rad + sw * 0.75f, deg), p);
-                text(c, val, cx, gy - rad * 0.08f, rad * (val.length() >= 4 ? 0.44f : 0.54f), light, vcol);
+                text(c, val, cx, gy - rad * 0.08f, rad * (val.length() >= 4 ? 0.44f : 0.54f), valTf, vcol);
                 text(c, pid.kurz + (unitLine.isEmpty() ? "" : " · " + unitLine), cx, gy + small * 1.5f, lab, med, TX2);
                 text(c, num(pid.max >= 2000 ? pid.min / 1000 : pid.min), cx - rad, gy + small * 1.5f, small, reg, MU);
                 text(c, num(pid.max >= 2000 ? pid.max / 1000 : pid.max), cx + rad, gy + small * 1.5f, small, reg, MU);
@@ -454,7 +526,7 @@ public final class GaugeRenderer {
                 }
                 float tx = bx + sw * 1.5f + (x + w - bx - sw * 1.5f) * 0.56f;
                 text(c, pid.kurz, tx, cy - s * 0.2f, lab, med, TX2);
-                text(c, val, tx, cy + s * 0.1f, s * (val.length() >= 4 ? 0.24f : 0.32f), light, vcol);
+                text(c, val, tx, cy + s * 0.1f, s * (val.length() >= 4 ? 0.24f : 0.32f), valTf, vcol);
                 text(c, unitLine, tx, cy + s * 0.23f, small, reg, MU);
                 break;
             }
@@ -464,7 +536,7 @@ public final class GaugeRenderer {
                 float bw = w * 0.8f, bx = cx - bw / 2, gap = bw * 0.012f, each = (bw - gap * (n - 1)) / n;
                 float by = cy + s * 0.2f, bhh = Math.max(12 * dp, s * 0.11f);
                 text(c, pid.kurz, cx, cy - s * 0.3f, lab, med, TX2);
-                text(c, val, cx, cy + s * 0.06f, s * (val.length() >= 5 ? 0.3f : 0.36f), light, vcol);
+                text(c, val, cx, cy + s * 0.06f, s * (val.length() >= 5 ? 0.3f : 0.36f), valTf, vcol);
                 int lit = has ? (int) Math.round(frac * n) : 0;
                 p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(each);
                 for (int i = 0; i < n; i++) {
@@ -488,7 +560,7 @@ public final class GaugeRenderer {
                 p.setTextAlign(Paint.Align.LEFT);
                 p.setTypeface(med); p.setTextSize(lab); p.setColor(TX2);
                 c.drawText(pid.kurz, bx, topY + lab, p);
-                p.setTypeface(light); p.setTextSize(numSize); p.setColor(vcol);
+                p.setTypeface(valTf); p.setTextSize(numSize); p.setColor(vcol);
                 c.drawText(val, bx, topY + lab + numSize * 0.98f, p);
                 float vw = p.measureText(val);
                 p.setTypeface(reg); p.setTextSize(small); p.setColor(MU);
@@ -527,7 +599,7 @@ public final class GaugeRenderer {
             case "balken": {
                 float bw = w * 0.76f, bx = cx - bw / 2;
                 text(c, pid.kurz, cx, cy - s * 0.27f, lab, med, TX2);
-                text(c, val, cx, cy + s * 0.07f, s * 0.32f, light, vcol);
+                text(c, val, cx, cy + s * 0.07f, s * 0.32f, valTf, vcol);
                 float bsw = Math.max(5 * dp, s * 0.035f);
                 p.setStyle(Paint.Style.STROKE);
                 p.setStrokeWidth(bsw);
@@ -543,7 +615,7 @@ public final class GaugeRenderer {
             }
             case "zahl": {
                 text(c, pid.kurz, cx, cy - s * 0.25f, lab, med, TX2);
-                text(c, val, cx, cy + s * 0.14f, s * (val.length() >= 5 ? 0.34f : 0.42f), light, vcol);
+                text(c, val, cx, cy + s * 0.14f, s * (val.length() >= 5 ? 0.34f : 0.42f), valTf, vcol);
                 text(c, unitLine, cx, cy + s * 0.3f, small, reg, MU);
                 if (tn && has) {
                     // kleiner Farbpunkt: zeigt auf einen Blick, in welchem Bereich der Wert liegt
@@ -565,7 +637,7 @@ public final class GaugeRenderer {
                     if (tn && !warn) arcTone(c, cx, gy, rad, sw, START, SWEEP, frac, mode, pid, acc, true);
                     else { p.setColor(col); c.drawArc(oval, START, SWEEP * (float) frac, false, p); }
                 }
-                text(c, val, cx, gy + s * 0.08f, s * (val.length() >= 4 ? 0.22f : 0.29f), light, vcol);
+                text(c, val, cx, gy + s * 0.08f, s * (val.length() >= 4 ? 0.22f : 0.29f), valTf, vcol);
                 text(c, unitLine, cx, gy + s * 0.2f, small, reg, MU);
                 text(c, pid.kurz, cx, gy + rad * 0.98f, lab, med, TX2);
             }
