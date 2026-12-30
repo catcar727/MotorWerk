@@ -448,3 +448,6 @@ body.dash-on{overflow:hidden}
 .dgrid.th-retro .g .ndl{stroke:#ffd633}
 .dgrid.th-retro .g .val{fill:#ffd633;color:#ffd633;font-family:monospace;font-weight:700}
 .dgrid.th-retro .g.warn .sl.on:not(.fix),.dgrid.th-retro .g.warn .ndl{stroke:var(--red)}
+
+.dgrid.th-abendrot .dc::before{content:"";position:absolute;inset:3px;border-radius:13px;background:#0d0914}
+.dgrid.th-abendrot .g .sl.fix{stroke:var(--c)}

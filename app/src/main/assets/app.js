@@ -67,7 +67,7 @@ function placePage(pg) {
 // passt ein Feld (x, y, w, h) auf die Seite, ohne eine andere Anzeige zu überdecken?
 const fits = (pg, x, y, w, h, skip) => x >= 0 && y >= 0 && w >= 1 && h >= 1 && x + w <= COLS && y + h <= ROWS && !pg.tiles.some(t => t !== skip && x < t.x + t.w && t.x < x + w && y < t.y + t.h && t.y < y + h);
 const freeCell = (pg, w, h) => { for (let y = 0; y <= ROWS - h; y++) for (let x = 0; x <= COLS - w; x++) if (fits(pg, x, y, w, h)) return [x, y]; return null; };
-const THEMES = [['klar', 'Werk klar'], ['cockpit', 'Cockpit'], ['karten', 'Karten'], ['digital', 'Digital'], ['retro', 'Retro']];
+const THEMES = [['klar', 'Werk klar'], ['cockpit', 'Cockpit'], ['karten', 'Karten'], ['digital', 'Digital'], ['retro', 'Retro'], ['abendrot', 'Neon']];
 // leere Seiten verschwinden, außer der, die gerade gefüllt wird
 function prunePages() {
   const keep = PG()[holdPg];
@@ -220,7 +220,11 @@ const TEMP = [[74, 144, 226], [69, 184, 216], [108, 195, 138], [232, 194, 75], [
 const AMP_IDS = new Set(['0C', '04', '11', 'LD', 'KV', 'KH', '5E', 'XR', 'XL']);
 const toneMode = (t, p) => ['akzent', 'temp', 'ampel'].includes(t.c) ? t.c : p.u === '°C' ? 'temp' : AMP_IDS.has(t.id) ? 'ampel' : 'akzent';
 const hotAt = p => p.hi != null && p.hi < p.max && p.hi > p.min ? (p.hi - p.min) / (p.max - p.min) : .88;
+// Stil Neon im Auto: eigener Verlauf über den ganzen Wertebereich
+let RAMP = false;
+const NEON = [[122, 77, 255], [255, 77, 154], [255, 162, 58]];
 function tone(m, p, f) {
+  if (RAMP) { const q = Math.max(0, Math.min(1, f)) * 2, i = Math.min(1, Math.floor(q)), c = NEON[i].map((x, j) => Math.round(x + (NEON[i + 1][j] - x) * (q - i))); return `rgb(${c[0]},${c[1]},${c[2]})`; }
   if (m === 'akzent') return 'var(--acc)';
   const h = hotAt(p), at = m === 'temp' ? [0, h * .5, h * .78, h * .92, h] : [0, h * .62, h * .85, h], col = m === 'temp' ? TEMP : AMPEL;
   let c = col[col.length - 1];
@@ -232,7 +236,7 @@ const SHIFTS = [1500, 2000, 2500, 3000, 3500, 4000, 5000, 6000];
 function gaugeSvg(t, i) {
   const p = catById[t.id]; if (!p) return '';
   const lab = esc(p.k), unit = esc(p.u);
-  const m = toneMode(t, p), tn = m !== 'akzent';
+  const m = RAMP ? 'ampel' : toneMode(t, p), tn = m !== 'akzent';
   // farbiger Bogen aus kleinen Stücken, jedes in der Farbe seiner Stelle
   const slices = (cx, cy, r, a0, sweep, n, sw, fix) => { let o = ''; for (let k = 0; k < n; k++) o += `<path class="sl${fix ? ' on fix' : ''}" data-f="${k / n}" stroke-width="${sw}" style="--c:${tone(m, p, (k + .5) / n)}" d="${arcP(cx, cy, r, a0 + sweep * k / n - .4, a0 + sweep * (k + 1) / n + .4)}"/>`; return o; };
   const bar = (x0, y0, x1, y1, sw) => { let o = ''; for (let k = 0; k < 40; k++) o += `<path class="sl" data-f="${k / 40}" stroke-width="${sw}" style="--c:${tone(m, p, (k + .5) / 40)}" d="M${(x0 + (x1 - x0) * k / 40).toFixed(2)} ${(y0 + (y1 - y0) * k / 40).toFixed(2)}L${(x0 + (x1 - x0) * (k + 1.1) / 40).toFixed(2)} ${(y0 + (y1 - y0) * (k + 1.1) / 40).toFixed(2)}"/>`; return o; };
@@ -339,7 +343,7 @@ function updateGauges() {
     const fg = g.querySelector('.fg'); if (fg) { fg.style.strokeDashoffset = 100 - frac * 100; fg.style.opacity = frac > .004 ? 1 : 0; }
     const nd = g.querySelector('.ndl'); if (nd) nd.style.transform = 'rotate(' + (135 + 270 * frac) + 'deg)';
     g.querySelectorAll('.tick').forEach(t => t.classList.toggle('on', has && +t.dataset.k / 10 <= frac + .001));
-    g.style.setProperty('--cur', tone(g.dataset.m, p, frac));
+    RAMP = !!g.closest('.th-abendrot'); g.style.setProperty('--cur', tone(g.dataset.m, p, frac)); RAMP = false;
     g.querySelectorAll('.sl:not(.fix)').forEach(t => t.classList.toggle('on', has && +t.dataset.f < frac - .0005));
     g.querySelectorAll('.blk').forEach(t => t.classList.toggle('on', has && +t.dataset.k < Math.round(frac * 20)));
     const mk = g.querySelector('.mk'); if (mk) { mk.style.transform = 'rotate(' + 180 * frac + 'deg)'; mk.style.opacity = has ? 1 : 0; }
@@ -394,10 +398,12 @@ const carAspect = () => { const a = N && N.carAspect ? +N.carAspect() : 0; retur
 function pageGrid(pg, pi, cls) {
   let h = `<div class="dgrid ${cls} th-${cfg.auto.theme}" data-pg="${pi}" style="aspect-ratio:${carAspect()}">`;
   if (cls === 'ed') for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) h += `<i class="dbg" style="grid-column:${x + 1};grid-row:${y + 1}"></i>`;
+  RAMP = cfg.auto.theme === 'abendrot';
   pg.tiles.forEach((t, i) => {
     const rd = ['bogen', 'tacho', 'zeiger', 'segment', 'ring'].includes(t.s || 'bogen');
     h += `<div class="dc${rd ? ' rd' : ''}${cls === 'ed' && i === dSel ? ' sel' : ''}" data-i="${i}" style="grid-column:${t.x + 1}/span ${t.w};grid-row:${t.y + 1}/span ${t.h}">${gaugeSvg(t, i)}${cls === 'ed' && i === dSel ? '<b class="dh" data-drag="size"></b>' : ''}</div>`;
   });
+  RAMP = false;
   return h + (cls === 'ed' ? '<i class="dslot" hidden></i>' : '') + '</div>';
 }
 function openDash(pi) {
@@ -1131,7 +1137,7 @@ function renderSettings() {
   h += '<div class="sec-t">Android Auto</div>';
   const pgs = autoPages(), pgChips = (k, cur) => '<div class="chips">' + [0, ...Array.from({length: pgs}, (_, i) => i + 1)].map(n => `<button class="chip ${cur === n ? 'on' : ''}" data-${k}="${n}">${n ? n : 'Aus'}</button>`).join('') + '</div>';
   h += row('Anzeigen im Auto', PG().reduce((n, x) => n + x.tiles.length, 0) + ' Anzeigen auf ' + pgs + (pgs === 1 ? ' Seite' : ' Seiten') + ', jede Seite frei zusammengestellt', '<button class="btn" data-act="autoEdit">Einrichten</button>');
-  h += '<div class="set col"><div class="l">Aussehen im Auto<small>Werk klar: ruhig und dünn. Cockpit: Rundinstrumente mit Tiefe. Karten: große Zahlen auf Kacheln. Digital: alles in kühlem Weiß mit rotem Marker. Retro: rote Leuchtbalken, gelbe Ziffern</small></div><div class="chips">' + THEMES.map(n => `<button class="chip ${cfg.auto.theme === n[0] ? 'on' : ''}" data-ath="${n[0]}">${n[1]}</button>`).join('') + '</div></div>';
+  h += '<div class="set col"><div class="l">Aussehen im Auto<small>Werk klar: ruhig und dünn. Cockpit: Rundinstrumente mit Tiefe. Karten: große Zahlen auf Kacheln. Digital: alles in kühlem Weiß mit rotem Marker. Retro: rote Leuchtbalken, gelbe Ziffern. Neon: Verlauf von Violett über Pink nach Orange</small></div><div class="chips">' + THEMES.map(n => `<button class="chip ${cfg.auto.theme === n[0] ? 'on' : ''}" data-ath="${n[0]}">${n[1]}</button>`).join('') + '</div></div>';
   h += '<div class="set col"><div class="l">Tipp auf eine Anzeige im Auto<small>Groß zeigen: die Anzeige füllt den Bildschirm, ein zweiter Tipp führt zurück. Blättern geht dann per Wischen oder über den Pfeil</small></div><div class="chips">' + [['zoom', 'Groß zeigen'], ['seite', 'Weiterblättern']].map(n => `<button class="chip ${cfg.auto.tap === n[0] ? 'on' : ''}" data-atap="${n[0]}">${n[1]}</button>`).join('') + '</div></div>';
   h += row('Leuchtband zur Drehzahl', 'Lichtleiste oben im Autobild: beginnt bei gut einem Drittel der Schaltdrehzahl, ist bei der Schaltdrehzahl voll und blinkt darüber', sw('aBand', cfg.auto.band));
   h += '<div class="set col"><div class="l">Seite im Stand<small>Wechselt von selbst dorthin, sobald das Auto steht – zum Beispiel zu den Temperaturen</small></div>' + pgChips('sp', cfg.auto.standPage) + '</div>';
@@ -1267,7 +1273,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. ' + (U ? 'Neue Versionen findet MotorWerk bei jedem Öffnen selbst.' : 'Neue Versionen kommen über Google Play.')}
 ];
 const NEWS = [
-  {v: '3.3', art: 'car', t: 'Zwei neue Stile: Digital und Retro', p: 'Für Android Auto gibt es zwei weitere Aussehen. Digital zeigt alles einheitlich in kühlem Weiß auf Schwarz mit rotem Marker am Wert. Retro bringt rote Leuchtbalken und gelbe Ziffern. Im Dashboard wählst du den Stil jetzt über „Stil“ oben aus einer Liste, sonst in den Einstellungen unter Android Auto.'},
+  {v: '3.3', art: 'car', t: 'Drei neue Stile: Digital, Retro, Neon', p: 'Für Android Auto gibt es drei weitere Aussehen. Digital zeigt alles einheitlich in kühlem Weiß auf Schwarz mit rotem Marker am Wert. Retro bringt rote Leuchtbalken und gelbe Ziffern. Neon färbt die Anzeigen von Violett über Pink nach Orange. Im Dashboard wählst du den Stil jetzt über „Stil“ oben aus einer Liste, sonst in den Einstellungen unter Android Auto.'},
   {v: '3.2', art: 'car', t: 'Stil im Dashboard wählbar', p: 'Im Dashboard stehen die drei Stile jetzt nebeneinander zum Antippen: Werk klar, Cockpit, Karten. Außerdem blendet das Dashboard die Systemleisten aus, damit oben und an den Seiten nichts mehr über den Knöpfen liegt.'},
   {v: '3.1', art: 'gauges', t: 'Signale wieder lesbar', p: 'Im Reiter Signale unter Fahrzeug überdeckte die Signalkarte alles andere. Das ist behoben: Karte, Erklärung und Liste stehen wieder untereinander.'},
   {v: '3.1', art: 'car', t: 'Leuchtband besser sichtbar', p: 'Das Leuchtband im Auto war bei niedrigen Drehzahlen kaum zu sehen. Jetzt sind auch die dunklen Lichter erkennbar, und das Band beginnt schon bei gut einem Drittel der Schaltdrehzahl. Für sparsames Fahren gibt es die Schaltdrehzahl 1.500.'},
