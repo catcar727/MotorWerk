@@ -328,7 +328,7 @@ public final class GaugeRenderer {
     }
 
     private static boolean round(String style) {
-        switch (style) { case "bogen": case "tacho": case "zeiger": case "segment": case "ring": return true; }
+        switch (style) { case "bogen": case "tacho": case "zeiger": case "segment": case "ring": case "faecher": case "punkte": case "fuell": case "hud": return true; }
         return false;
     }
 
@@ -569,6 +569,18 @@ public final class GaugeRenderer {
     }
 
     private static String num(double v) { return Math.abs(v - Math.round(v)) < 1e-6 ? String.valueOf(Math.round(v)) : String.format(Locale.GERMANY, "%.1f", v); }
+
+    /** Schriftgröße, bei der der Text höchstens maxW breit wird. */
+    private float fit(String v, Typeface tf, float size, float maxW) {
+        p.setTypeface(tf); p.setTextSize(size);
+        float m = p.measureText(v);
+        return m > maxW ? size * maxW / m : size;
+    }
+    /** Farbe des Leuchtfelds i von n; das letzte leuchtende trägt bei einfarbigen Stilen die Markerfarbe. */
+    private int cell(int i, int n, int lit, boolean warn, String mode, Pid pid, int acc) {
+        if (i >= lit) return DIM;
+        return warn ? RED : mark != 0 && i == lit - 1 ? nt(mark) : nt(tc(mode, pid, (i + 0.5) / n, acc));
+    }
 
     private void tile(Canvas c, Prefs.Tile t, float x, float y, float w, float h, float dp, int acc) {
         Pid pid = Pids.get(t.id);
@@ -841,6 +853,141 @@ public final class GaugeRenderer {
                     p.setStyle(Paint.Style.FILL); p.setColor(col);
                     c.drawCircle(cx, cy - s * 0.25f - lab * 1.5f, Math.max(4 * dp, s * 0.018f), p);
                 }
+                break;
+            }
+            case "schraeg": {
+                // Leuchtband aus schrägen Streifen über die ganze Breite, Zahl darunter
+                float bl = x + w * 0.07f, br = x + w * 0.93f, y0 = y + h * 0.12f, y1 = y + h * 0.38f, sl = (y1 - y0) * 0.45f;
+                int n = Math.max(20, Math.min(48, Math.round(24 * w / h)));
+                float each = (br - bl - sl) / n;
+                int lit = has ? (int) Math.round(frac * n) : 0;
+                p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(each * 0.62f);
+                for (int i = 0; i < n; i++) {
+                    float qx = bl + each * (i + 0.5f);
+                    p.setColor(cell(i, n, lit, warn, mode, pid, acc));
+                    c.drawLine(qx + sl, y0, qx, y1, p);
+                }
+                p.setStrokeCap(Paint.Cap.ROUND);
+                text(c, val, cx, y + h * 0.745f, fit(val, valTf, Math.min(h * 0.38f, w * 0.38f), w * 0.8f), valTf, vcol);
+                text(c, pid.kurz + (unitLine.isEmpty() ? "" : " · " + unitLine), cx, y + h * 0.89f, lab, med, TX2);
+                break;
+            }
+            case "faecher": {
+                // Fächer: Felder werden mit dem Wert immer breiter
+                float rad = s * 0.47f, gy = cy + s * 0.03f; int n = 26; float each = SWEEP / n;
+                int lit = has ? (int) Math.round(frac * n) : 0;
+                p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT);
+                for (int i = 0; i < n; i++) {
+                    float sw = s * (0.045f + 0.125f * i / (n - 1)), r = rad - sw / 2;
+                    oval.set(cx - r, gy - r, cx + r, gy + r);
+                    p.setStrokeWidth(sw); p.setColor(cell(i, n, lit, warn, mode, pid, acc));
+                    c.drawArc(oval, START + i * each + 1.1f, each - 2.2f, false, p);
+                }
+                p.setStrokeCap(Paint.Cap.ROUND);
+                text(c, val, cx - s * 0.015f, gy + s * 0.075f, fit(val, valTf, s * 0.26f, s * 0.5f), valTf, vcol);
+                text(c, unitLine, cx, gy + s * 0.175f, small, reg, MU);
+                text(c, pid.kurz, cx, gy + rad * 0.98f, lab, med, TX2);
+                break;
+            }
+            case "treppe": {
+                // Treppe: Balken steigen nach rechts an, Zahl oben links
+                float bl = x + w * 0.09f, br = x + w * 0.91f, base = y + h * 0.86f;
+                int n = Math.max(12, Math.min(28, Math.round(14 * w / h)));
+                float each = (br - bl) / n; int lit = has ? (int) Math.round(frac * n) : 0;
+                p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(each * 0.66f);
+                for (int i = 0; i < n; i++) {
+                    float qx = bl + each * (i + 0.5f), bh = h * (0.06f + 0.64f * i * i / ((n - 1f) * (n - 1f)));
+                    p.setColor(cell(i, n, lit, warn, mode, pid, acc));
+                    c.drawLine(qx, base, qx, base - bh, p);
+                }
+                p.setStrokeCap(Paint.Cap.ROUND);
+                float vs = fit(val, valTf, h * 0.32f, w * 0.52f);
+                p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.LEFT);
+                p.setTypeface(med); p.setTextSize(lab); p.setColor(TX2);
+                c.drawText(pid.kurz + (unitLine.isEmpty() ? "" : " · " + unitLine), bl, y + h * 0.17f, p);
+                p.setTypeface(valTf); p.setTextSize(vs); p.setColor(vcol);
+                c.drawText(val, bl, y + h * 0.21f + vs * 0.92f, p);
+                p.setTextAlign(Paint.Align.CENTER);
+                break;
+            }
+            case "punkte": {
+                // Punktkreis: Leuchtpunkte, die zum Ende hin größer werden
+                float rad = s * 0.44f, gy = cy + s * 0.03f; int n = 30;
+                int lit = has ? (int) Math.round(frac * n) : 0;
+                p.setStyle(Paint.Style.FILL);
+                for (int i = 0; i < n; i++) {
+                    double deg = START + SWEEP * i / (n - 1.0);
+                    p.setColor(cell(i, n, lit, warn, mode, pid, acc));
+                    c.drawCircle(ax(cx, rad, deg), ay(gy, rad, deg), s * (0.012f + 0.014f * i / (n - 1)), p);
+                }
+                text(c, val, cx, gy + s * 0.08f, fit(val, valTf, s * 0.3f, s * 0.62f), valTf, vcol);
+                text(c, unitLine, cx, gy + s * 0.2f, small, reg, MU);
+                text(c, pid.kurz, cx, gy + s * 0.45f, lab, med, TX2);
+                break;
+            }
+            case "hud": {
+                // Zwei Klammern links und rechts, die gemeinsam nach oben wachsen
+                float sw = s * 0.06f, rad = s * 0.47f - sw / 2; int n = 14; float each = 104f / n;
+                int lit = has ? (int) Math.round(frac * n) : 0;
+                oval.set(cx - rad, cy - rad, cx + rad, cy + rad);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(sw);
+                for (int i = 0; i < n; i++) {
+                    p.setColor(cell(i, n, lit, warn, mode, pid, acc));
+                    c.drawArc(oval, 128 + i * each + 0.9f, each - 1.8f, false, p);
+                    c.drawArc(oval, 52 - (i + 1) * each + 0.9f, each - 1.8f, false, p);
+                }
+                p.setStrokeCap(Paint.Cap.ROUND);
+                text(c, pid.kurz, cx, cy - s * 0.19f, lab, med, TX2);
+                text(c, val, cx, cy + s * 0.105f, fit(val, valTf, s * 0.34f, s * 0.66f), valTf, vcol);
+                text(c, unitLine, cx, cy + s * 0.23f, small, reg, MU);
+                break;
+            }
+            case "fuell": {
+                // Füllstand: Kreis läuft von unten voll
+                float rad = s * 0.45f;
+                p.setStyle(Paint.Style.FILL); p.setColor(mix(BG, DIM, 0.55)); c.drawCircle(cx, cy, rad, p);
+                if (frac > 0.004) {
+                    double k = 1 - 2 * frac, a = Math.toDegrees(Math.asin(k));
+                    oval.set(cx - rad, cy - rad, cx + rad, cy + rad);
+                    p.setColor(mix(BG, col, 0.45)); c.drawArc(oval, (float) a, (float) (180 - 2 * a), false, p);
+                    float hx = rad * (float) Math.cos(Math.toRadians(a)), ly = cy + rad * (float) k;
+                    p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2.4f * dp, s * 0.012f)); p.setColor(ncol);
+                    if (hx > 2) c.drawLine(cx - hx, ly, cx + hx, ly, p);
+                }
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2 * dp, s * 0.012f)); p.setColor(has ? col : LINE);
+                c.drawCircle(cx, cy, rad, p);
+                text(c, pid.kurz, cx, cy - s * 0.18f, lab, med, TX2);
+                text(c, val, cx, cy + s * 0.1f, fit(val, valTf, s * 0.32f, s * 0.72f), valTf, vcol);
+                text(c, unitLine, cx, cy + s * 0.22f, small, reg, TX2);
+                break;
+            }
+            case "skala": {
+                // Laufskala: Die Skala wandert unter einer festen Marke durch
+                float bw = w * 0.86f, bl = cx - bw / 2, ty = y + h * 0.66f, th = h * 0.13f;
+                double span = (pid.max - pid.min) * 0.4 * Math.max(1, Math.min(2.2, w / h * 0.7)); span = Math.min(span, pid.max - pid.min);
+                double at = has ? Math.max(pid.min, Math.min(pid.max, v)) : pid.min;
+                boolean k = pid.max >= 2000; double step = niceStep(span / Math.max(3, Math.min(8, 3.4 * w / h)));
+                text(c, pid.kurz + (unitLine.isEmpty() ? "" : " · " + unitLine), cx, y + h * 0.17f, lab, med, TX2);
+                text(c, val, cx, y + h * 0.5f, fit(val, valTf, h * 0.33f, w * 0.8f), valTf, vcol);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT);
+                int n = 60;
+                for (int i = 0; i < n; i++) {
+                    double tv = at + ((i + 0.5) / n - 0.5) * span; if (tv < pid.min || tv > pid.max) continue;
+                    double edge = Math.min(1, Math.min(i + 0.5, n - i - 0.5) / (n * 0.18));
+                    p.setStrokeWidth(Math.max(3 * dp, h * 0.022f)); p.setColor(mix(BG, warn ? RED : nt(tc(mode, pid, (tv - pid.min) / (pid.max - pid.min), acc)), edge));
+                    c.drawLine(bl + bw * i / n, ty, bl + bw * (i + 1.05f) / n, ty, p);
+                }
+                for (long q = (long) Math.ceil((at - span / 2) / step * 5); q <= Math.floor((at + span / 2) / step * 5); q++) {
+                    double tv = q * step / 5; if (tv < pid.min - 1e-9 || tv > pid.max + 1e-9) continue;
+                    float qx = cx + bw * (float) ((tv - at) / span); boolean mj = q % 5 == 0;
+                    double edge = Math.max(0, Math.min(1, (bw / 2 - Math.abs(qx - cx)) / (bw * 0.18)));
+                    p.setStyle(Paint.Style.STROKE); p.setStrokeWidth((mj ? 2.4f : 1.4f) * dp); p.setColor(mix(BG, mj ? TX2 : MU, edge));
+                    c.drawLine(qx, ty + h * 0.03f, qx, ty + (mj ? th : th * 0.6f), p);
+                    if (mj) text(c, num(k ? tv / 1000 : tv), qx, ty + th + small * 1.15f, small, reg, mix(BG, TX2, edge));
+                }
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(3 * dp, s * 0.016f)); p.setColor(warn ? RED : mark != 0 ? nt(mark) : TX);
+                c.drawLine(cx, ty - h * 0.05f, cx, ty + th * 1.05f, p);
+                p.setStrokeCap(Paint.Cap.ROUND);
                 break;
             }
             default: { // bogen

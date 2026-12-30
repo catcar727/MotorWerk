@@ -24,7 +24,9 @@ const dur = s => s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 
 /* ---------- Zustand ---------- */
 let cfg = J(() => N.cfg(), {tiles: [], accent: '#e8b04b', perPage: 4, alerts: true, autoDtc: true, autoTrip: true});
 let cat = [], catById = {}, st = {s: 0, msg: ''}, live = {};
-const STYLES = [['bogen', 'Bogen'], ['tacho', 'Tacho'], ['zeiger', 'Zeiger'], ['segment', 'Segment'], ['ring', 'Ring'], ['balken', 'Balken'], ['zahl', 'Zahl'], ['verlauf', 'Verlauf'], ['halb', 'Halbkreis'], ['saeule', 'Säule'], ['block', 'Blöcke']];
+const STYLES = [['bogen', 'Bogen'], ['tacho', 'Tacho'], ['zeiger', 'Zeiger'], ['segment', 'Segment'], ['ring', 'Ring'], ['balken', 'Balken'], ['zahl', 'Zahl'], ['verlauf', 'Verlauf'], ['halb', 'Halbkreis'], ['saeule', 'Säule'], ['block', 'Blöcke'],
+  ['schraeg', 'Leuchtband'], ['faecher', 'Fächer'], ['treppe', 'Treppe'], ['punkte', 'Punktkreis'], ['hud', 'Klammern'], ['fuell', 'Füllstand'], ['skala', 'Laufskala']];
+const ROUND = ['bogen', 'tacho', 'zeiger', 'segment', 'ring', 'faecher', 'punkte', 'hud', 'fuell'];
 const TONES = [['auto', 'Automatisch'], ['akzent', 'Eine Farbe'], ['ampel', 'Grün–Gelb–Rot'], ['temp', 'Kalt–Heiß']];
 const NIGHTS = ['#c8442f', '#b9772a', '#5c8f66', '#4f7fa8', '#8a8a8a'];
 // Ergänzt, was ältere Einstellungen noch nicht kennen. Android Auto hat eine eigene Auswahl (höchstens 4 je Seite).
@@ -240,8 +242,37 @@ function gaugeSvg(t, i) {
   // farbiger Bogen aus kleinen Stücken, jedes in der Farbe seiner Stelle
   const slices = (cx, cy, r, a0, sweep, n, sw, fix) => { let o = ''; for (let k = 0; k < n; k++) o += `<path class="sl${fix ? ' on fix' : ''}" data-f="${k / n}" stroke-width="${sw}" style="--c:${tone(m, p, (k + .5) / n)}" d="${arcP(cx, cy, r, a0 + sweep * k / n - .4, a0 + sweep * (k + 1) / n + .4)}"/>`; return o; };
   const bar = (x0, y0, x1, y1, sw) => { let o = ''; for (let k = 0; k < 40; k++) o += `<path class="sl" data-f="${k / 40}" stroke-width="${sw}" style="--c:${tone(m, p, (k + .5) / 40)}" d="M${(x0 + (x1 - x0) * k / 40).toFixed(2)} ${(y0 + (y1 - y0) * k / 40).toFixed(2)}L${(x0 + (x1 - x0) * (k + 1.1) / 40).toFixed(2)} ${(y0 + (y1 - y0) * (k + 1.1) / 40).toFixed(2)}"/>`; return o; };
-  let inner = '';
-  if (t.s === 'halb') {
+  let inner = '', W = 100, cells = 0;
+  // Leuchtfelder: jedes ein Strich in seiner Farbe; breite Felder nutzen im Raster die ganze Breite
+  if (t.w && ['schraeg', 'treppe', 'skala'].includes(t.s)) W = Math.round(100 * Math.max(1, Math.min(4, carAspect() * t.w / 4 / (t.h / 2))));
+  const cel = (k, n, sw, d, cap) => `<path class="cel${cap ? ' rnd' : ''}" data-k="${k}" stroke-width="${sw}" style="--c:${tone(m, p, (k + .5) / n)}" d="${d}"/>`;
+  const vl = (x, y, fs, fw, cls) => `<text class="val${cls ? ' ' + cls : ''}" x="${x}" y="${y}" font-size="${fs}" data-fs="${fs}" data-fw="${fw}"></text>`;
+  const labU = lab.toUpperCase() + (unit ? ' · ' + unit : '');
+  if (t.s === 'schraeg') {
+    const n = cells = Math.max(20, Math.min(48, Math.round(24 * W / 100))), x0 = W * .07, sl = 11.7, e = (W * .86 - sl) / n;
+    for (let k = 0; k < n; k++) { const q = x0 + e * (k + .5); inner += cel(k, n, (e * .62).toFixed(2), `M${(q + sl).toFixed(2)} 12L${q.toFixed(2)} 38`); }
+    inner += vl(W / 2, 74, 34, W * .8) + `<text class="lab" x="${W / 2}" y="89" font-size="6.4">${labU}</text>`;
+  } else if (t.s === 'faecher') {
+    cells = 26;
+    for (let k = 0; k < 26; k++) { const sw = 4.3 + 11.9 * k / 25, e = 270 / 26; inner += cel(k, 26, sw.toFixed(2), arcP(50, 52, 44.6 - sw / 2, 135 + k * e + 1.1, 135 + (k + 1) * e - 1.1)); }
+    inner += vl(49, 59, 24, 47) + `<text class="unit" x="50" y="69" font-size="6">${unit}</text><text class="lab" x="50" y="95" font-size="6.4">${lab.toUpperCase()}</text>`;
+  } else if (t.s === 'treppe') {
+    const n = cells = Math.max(12, Math.min(28, Math.round(14 * W / 100))), x0 = W * .09, e = W * .82 / n;
+    for (let k = 0; k < n; k++) { const q = (x0 + e * (k + .5)).toFixed(2); inner += cel(k, n, (e * .66).toFixed(2), `M${q} 86V${(80 - 64 * k * k / (n - 1) / (n - 1)).toFixed(2)}`); }
+    inner += `<text class="lab st" x="${x0}" y="17" font-size="6.4">${labU}</text>` + vl(x0, 47, 29, W * .52, 'st');
+  } else if (t.s === 'punkte') {
+    cells = 30;
+    for (let k = 0; k < 30; k++) { const a = (135 + 270 * k / 29) * Math.PI / 180; inner += cel(k, 30, (2.3 + 2.7 * k / 29).toFixed(2), `M${(50 + Math.cos(a) * 42).toFixed(2)} ${(52 + Math.sin(a) * 42).toFixed(2)}h.01`, 1); }
+    inner += vl(50, 60, 28, 59) + `<text class="unit" x="50" y="71" font-size="6">${unit}</text><text class="lab" x="50" y="95" font-size="6.4">${lab.toUpperCase()}</text>`;
+  } else if (t.s === 'hud') {
+    cells = 14; const e = 104 / 14;
+    for (let k = 0; k < 14; k++) inner += cel(k, 14, 5.7, arcP(50, 50, 41.8, 128 + k * e + .9, 128 + (k + 1) * e - .9) + arcP(50, 50, 41.8, 52 - (k + 1) * e + .9, 52 - k * e - .9));
+    inner += `<text class="lab" x="50" y="32" font-size="6.4">${lab.toUpperCase()}</text>` + vl(50, 60, 32, 63) + `<text class="unit" x="50" y="72" font-size="6">${unit}</text>`;
+  } else if (t.s === 'fuell') {
+    inner = `<circle class="fbg" cx="50" cy="50" r="43"/><path class="lvl"/><path class="lvt"/><circle class="frm" cx="50" cy="50" r="43"/><text class="lab" x="50" y="33" font-size="6.4">${lab.toUpperCase()}</text>` + vl(50, 60, 30, 68) + `<text class="lab" x="50" y="71" font-size="6">${unit}</text>`;
+  } else if (t.s === 'skala') {
+    inner = `<text class="lab" x="${W / 2}" y="17" font-size="6.4">${labU}</text>` + vl(W / 2, 50, 31, W * .8) + `<g class="tape" data-w="${W}"></g><line class="tmk" x1="${W / 2}" y1="61" x2="${W / 2}" y2="79.6"/>`;
+  } else if (t.s === 'halb') {
     inner = `<path class="bg" d="${arcP(50, 62, 40, 180, 360)}" stroke-width="7"/>` + (tn ? slices(50, 62, 40, 180, 180, 36, 7) : `<path class="fg" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" d="${arcP(50, 62, 40, 180, 360)}" stroke-width="7"/>`) +
       `<line class="mk" x1="4.5" y1="62" x2="15.5" y2="62"/><text class="val" x="50" y="60" font-size="20"></text><text class="lab" x="50" y="75" font-size="5.6">${lab.toUpperCase()}${unit ? ' · ' + unit : ''}</text>` +
       `<text class="unit" x="10" y="75" font-size="5">${scaleNum(p, p.min)}</text><text class="unit" x="90" y="75" font-size="5">${scaleNum(p, p.max)}</text>`;
@@ -295,7 +326,7 @@ function gaugeSvg(t, i) {
     inner = `<path class="bg" d="${ARC}" stroke-width="5"/>` + (tn ? slices(50, 52, 40, 135, 270, 54, 5) : `<path class="fg" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" d="${ARC}" stroke-width="5"/>`) +
       `<text class="val" x="50" y="60" font-size="23"></text><text class="unit" x="50" y="71" font-size="6">${unit}</text><text class="lab" x="50" y="95" font-size="6.4">${lab.toUpperCase()}</text>`;
   }
-  return `<div class="g na" data-i="${i}" data-id="${t.id}" data-s="${t.s}" data-m="${m}"><svg viewBox="0 0 100 100">${inner}</svg></div>`;
+  return `<div class="g na" data-i="${i}" data-id="${t.id}" data-s="${t.s}" data-m="${m}"${cells ? ` data-n="${cells}"` : ''}><svg viewBox="0 0 ${W} 100">${inner}</svg></div>`;
 }
 function renderGauges() {
   const au = tgt === 'auto';
@@ -323,6 +354,19 @@ function updateBand() {
   b.className = 'band' + (frac >= 1 ? ' over' : '') + (hint > 0 ? ' up' : hint < 0 ? ' down' : '');
   b.querySelectorAll('i').forEach((e, k) => e.className = k < lit ? (frac >= 1 || k >= 13 ? 'r' : k >= 8 ? 'a' : 'g') : '');
 }
+// Laufskala: Ausschnitt um den aktuellen Wert neu zeichnen
+function drawTape(el, p, v, m) {
+  const W = +el.dataset.w, r = W / 100, bw = W * .86, rg = p.max - p.min, span = Math.min(rg, rg * .4 * Math.max(1, Math.min(2.2, r * .7)));
+  const at = v == null ? p.min : Math.max(p.min, Math.min(p.max, v)), step = niceStep(span / Math.max(3, Math.min(8, 3.4 * r))); let o = '';
+  const fade = x => Math.max(0, Math.min(1, (bw / 2 - Math.abs(x)) / (bw * .18))).toFixed(2);
+  for (let i = 0; i < 40; i++) { const tv = at + ((i + .5) / 40 - .5) * span; if (tv < p.min || tv > p.max) continue; const x = W * .07 + bw * i / 40; o += `<path class="tl" style="--c:${tone(m, p, (tv - p.min) / rg)};opacity:${fade(x + bw / 80 - W / 2)}" d="M${x.toFixed(2)} 66h${(bw / 39).toFixed(2)}"/>`; }
+  for (let q = Math.ceil((at - span / 2) / step * 5); q <= Math.floor((at + span / 2) / step * 5); q++) {
+    const tv = q * step / 5; if (tv < p.min - 1e-9 || tv > p.max + 1e-9) continue;
+    const dx = bw * (tv - at) / span, x = (W / 2 + dx).toFixed(2), mj = q % 5 === 0;
+    o += `<g style="opacity:${fade(dx)}"><line class="tk${mj ? ' mj' : ''}" x1="${x}" y1="69" x2="${x}" y2="${mj ? 79 : 74}"/>${mj ? `<text class="num" x="${x}" y="87" font-size="6">${scaleNum(p, tv)}</text>` : ''}</g>`;
+  }
+  el.innerHTML = o;
+}
 function updateGauges() {
   updateQuer();
   $$('.g[data-id]').forEach(g => {
@@ -341,6 +385,15 @@ function updateGauges() {
       if (g.dataset.s === 'saeule') val.setAttribute('font-size', txt.length > 4 ? 16 : 22);
       if (g.dataset.s === 'block') val.setAttribute('font-size', txt.length > 4 ? 22 : 26);
     }
+    if (val.dataset.fs) val.setAttribute('font-size', Math.min(+val.dataset.fs, +val.dataset.fw / (txt.replace(/[.,]/g, '').length * .6 + (txt.match(/[.,]/g) || []).length * .3)).toFixed(1));
+    if (g.dataset.n) { const n = +g.dataset.n, lt = has ? Math.round(frac * n) : 0; g.querySelectorAll('.cel').forEach(t => { t.classList.toggle('on', +t.dataset.k < lt); t.classList.toggle('last', +t.dataset.k === lt - 1); }); }
+    const lv = g.querySelector('.lvl');
+    if (lv) {
+      const k = 1 - 2 * frac, hx = 43 * Math.sqrt(Math.max(0, 1 - k * k)), y = 50 + 43 * k, on = frac > .004;
+      lv.setAttribute('d', on ? (frac > .996 ? 'M7 50a43 43 0 1 0 86 0a43 43 0 1 0 -86 0Z' : `M${(50 - hx).toFixed(2)} ${y.toFixed(2)}A43 43 0 ${frac > .5 ? 1 : 0} 0 ${(50 + hx).toFixed(2)} ${y.toFixed(2)}Z`) : '');
+      g.querySelector('.lvt').setAttribute('d', on ? `M${(50 - hx).toFixed(2)} ${y.toFixed(2)}H${(50 + hx).toFixed(2)}` : '');
+    }
+    const tp = g.querySelector('.tape'); if (tp) { RAMP = !!g.closest('.th-abendrot'); drawTape(tp, p, v, g.dataset.m); RAMP = false; }
     const fg = g.querySelector('.fg'); if (fg) { fg.style.strokeDashoffset = 100 - frac * 100; fg.style.opacity = frac > .004 ? 1 : 0; }
     const nd = g.querySelector('.ndl'); if (nd) nd.style.transform = 'rotate(' + (135 + 270 * frac) + 'deg)';
     g.querySelectorAll('.tick').forEach(t => t.classList.toggle('on', has && +t.dataset.k / 10 <= frac + .001));
@@ -381,7 +434,10 @@ function sprintSheet() {
 }
 function tileSheet(i) {
   const t = TL()[i], p = catById[t.id]; if (!p) return;
-  let h = '<div class="fb-l">Stil</div><div class="chips">' + STYLES.map(s => `<button class="chip ${t.s === s[0] ? 'on' : ''}" data-ts="${s[0]}" data-i="${i}">${s[1]}</button>`).join('') + '</div>';
+  let h = '<div class="fb-l">Stil</div><div class="dgrid stg th-' + (tgt === 'auto' ? cfg.auto.theme : 'klar') + '">';
+  RAMP = tgt === 'auto' && cfg.auto.theme === 'abendrot';
+  h += STYLES.map(s => `<button class="stp ${(t.s || 'bogen') === s[0] ? 'on' : ''}" data-ts="${s[0]}" data-i="${i}"><span class="dc${ROUND.includes(s[0]) ? ' rd' : ''}">${gaugeSvg({id: t.id, s: s[0], c: t.c}, i)}</span><em>${s[1]}</em></button>`).join('') + '</div>';
+  RAMP = false;
   const tc = ['akzent', 'temp', 'ampel'].includes(t.c) ? t.c : 'auto';
   h += '<div class="fb-l">Farbe</div><div class="chips">' + TONES.map(s => `<button class="chip ${tc === s[0] ? 'on' : ''}" data-tc="${s[0]}" data-i="${i}">${s[1]}</button>`).join('') + '</div>';
   if (tgt !== 'auto') h += '<div class="fb-l">Reihenfolge</div><div class="chips">' +
@@ -390,7 +446,7 @@ function tileSheet(i) {
   if (t.id[0] === 'X') h += '<div class="fb-l">Spitzenwerte</div><div class="chips"><button class="chip" data-act="peakReset">Jetzt zurücksetzen</button></div><p class="hint">Spitzenwerte gelten für die laufende Fahrt und beginnen mit jeder neuen Fahrt von vorn.</p>';
   if (t.id === 'ZH') h += '<div class="fb-l">Messungen</div><div class="chips"><button class="chip" data-act="sprShow">Letzte Zeiten ansehen</button></div>';
   h += `<p class="hint">Bereich der Anzeige: ${de(p.min, p.d)} bis ${de(p.max, p.d)} ${esc(p.u)}${p.hi != null ? ' · Warnung über ' + de(p.hi, p.d) : ''}${p.lo != null ? ' · Warnung unter ' + de(p.lo, p.d) : ''}</p>`;
-  openSheet(p.n, h);
+  openSheet(p.n, h); updateGauges();
 }
 /* ---------- Dashboard für Android Auto: Raster 4 × 2, Anzeigen ziehen, schieben, größer ziehen ---------- */
 let dashOpen = false, dSel = -1, dThOpen = false;
@@ -438,7 +494,7 @@ function pageGrid(pg, pi, cls) {
   if (cls === 'ed') for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) h += `<i class="dbg" style="grid-column:${x + 1};grid-row:${y + 1}"></i>`;
   RAMP = cfg.auto.theme === 'abendrot';
   pg.tiles.forEach((t, i) => {
-    const rd = ['bogen', 'tacho', 'zeiger', 'segment', 'ring'].includes(t.s || 'bogen');
+    const rd = ROUND.includes(t.s || 'bogen');
     h += `<div class="dc${rd ? ' rd' : ''}${cls === 'ed' && i === dSel ? ' sel' : ''}" data-i="${i}" style="grid-column:${t.x + 1}/span ${t.w};grid-row:${t.y + 1}/span ${t.h}">${gaugeSvg(t, i)}${cls === 'ed' && i === dSel ? '<b class="dh" data-drag="size"></b>' + delBtn : ''}</div>`;
   });
   RAMP = false;
@@ -778,7 +834,7 @@ $('#sheet').addEventListener('click', e => {
   if (d.le !== undefined) { clearInterval(leTimer); N.setDeviceLe(d.le, d.n); loadState(); closeSheet(); renderHero(); renderSetup(); if (view === 'set') renderSettings(); toast(d.n + ' gewählt'); }
   if (d.letest !== undefined) { clearInterval(leTimer); N.bleTest(d.letest, d.n); openSheet('Adapter-Test', '<div class="empty">Test läuft … das dauert bis zu 30 Sekunden.<br>Adapter eingesteckt lassen, Zündung an.</div>'); }
   if (d.share) N.share('MotorWerk Adapter-Test', leReport);
-  if (d.ts) { TL()[+d.i].s = d.ts; saveCfg(); renderGauges(); tileSheet(+d.i); }
+  if (d.ts) { const sc = $('#sheet .sheet-in').scrollTop; TL()[+d.i].s = d.ts; saveCfg(); renderGauges(); tileSheet(+d.i); $('#sheet .sheet-in').scrollTop = sc; }
   if (d.tc) { if (d.tc === 'auto') delete TL()[+d.i].c; else TL()[+d.i].c = d.tc; saveCfg(); renderGauges(); tileSheet(+d.i); }
   if (d.act === 'peakReset') { N.peaksReset(); closeSheet(); toast('Spitzenwerte zurückgesetzt'); }
   if (d.act === 'sprShow') sprintSheet();
@@ -1389,6 +1445,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. ' + (U ? 'Neue Versionen findet MotorWerk bei jedem Öffnen selbst.' : 'Neue Versionen kommen über Google Play.')}
 ];
 const NEWS = [
+  {v: '3.7', art: 'car', t: 'Sieben neue Anzeigearten', p: 'Leuchtband, Fächer, Treppe, Punktkreis, Klammern, Füllstand und Laufskala: Jede Anzeige kann jetzt eine von 18 Formen haben, am Handy und in Android Auto. Alle passen sich dem gewählten Aussehen an, zum Beispiel Digital, Retro oder Neon. Bei der Auswahl siehst du jede Form gleich als kleines Live-Bild.'},
   {v: '3.6', art: 'car', t: 'Leuchtband mit großem Wert', p: 'Auf Quer-Seiten steht der Wert des Leuchtbands jetzt automatisch groß in der Mitte darunter, egal ob Tempo, Drehzahl oder eine andere Anzeige. Der eigene Platz dafür entfällt, dafür hat die Zeile unten jetzt fünf Plätze. Was bisher auf dem großen Platz lag, steht nun unten links. Aus der Liste kannst du Anzeigen jetzt auch schräg nach unten ziehen.'},
   {v: '3.5', art: 'car', t: 'Einfach hinein- und herausziehen', p: 'Im Dashboard ziehst du Anzeigen jetzt auch auf Quer-Seiten direkt auf den gewünschten Platz und tauschst sie durch Ziehen. Ist im Raster ein Feld belegt, macht die große Anzeige Platz, eine kleine wird ersetzt. Zum Löschen antippen und auf das Mülleimer-Symbol tippen, oder die Anzeige in den schwebenden Mülleimer oder zurück in die Liste ziehen.'},
   {v: '3.4', art: 'car', t: 'Anzeigen leichter ins Dashboard holen', p: 'Im Dashboard reagiert jetzt die ganze Zeile einer Anzeige, nicht mehr nur der kleine Griff links: antippen setzt sie auf die Seite, nach rechts ziehen legt sie auf ein bestimmtes Feld. Die Zeilen sind außerdem etwas höher.'},

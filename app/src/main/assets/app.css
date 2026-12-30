@@ -486,3 +486,27 @@ body.dash-on{overflow:hidden}
 .d-trash.on{opacity:1;visibility:visible;transform:none}
 .d-trash.hot{background:var(--red);color:#fff;transform:scale(1.18)}
 .d-pg.qr{grid-template-columns:repeat(5,1fr);grid-template-rows:2fr 1fr}
+
+/* Anzeigearten seit 3.7 */
+.g .cel{fill:none;stroke:var(--line2)}
+.g .cel.rnd{stroke-linecap:round}
+.g .cel.on,.g .tl{stroke:var(--c,var(--acc))}
+.g .tl{fill:none;stroke-width:2.2}
+.g .tmk{stroke:var(--tx);stroke-width:1.6}
+.g .fbg{fill:#0f0f0f}.g .frm{fill:none;stroke:var(--cur);stroke-width:1.2}.g.na .frm{stroke:var(--line2)}
+.g .lvl{fill:var(--cur);opacity:.45}.g .lvt{fill:none;stroke:var(--cur);stroke-width:1.2}
+.g.warn .cel.on,.g.warn .tl,.g.warn .tmk,.g.warn .lvt,.g.warn .frm{stroke:var(--red)}.g.warn .lvl{fill:var(--red)}
+.night .g .cel.on,.night .g .tl,.night .g .lvl{filter:brightness(.75)}
+.dgrid.th-digital .g .cel{stroke:#20242b}.dgrid.th-retro .g .cel{stroke:#2c0b07}.dgrid.th-abendrot .g .cel{stroke:#241a33}
+.dgrid.th-digital .g .cel.on,.dgrid.th-digital .g .tl,.dgrid.th-digital .g .frm{stroke:#e6ebf2}
+.dgrid.th-retro .g .cel.on,.dgrid.th-retro .g .tl,.dgrid.th-retro .g .frm{stroke:#ff2b1c}
+.dgrid.th-abendrot .g .cel.on{stroke:var(--c)}
+.dgrid.th-digital .g .lvl,.dgrid.th-digital .g .blk.on{fill:#e6ebf2}.dgrid.th-retro .g .lvl{fill:#ff2b1c}
+.dgrid.th-digital .g .cel.last,.dgrid.th-digital .g .lvt,.dgrid.th-digital .g .tmk{stroke:#e0322f}
+.dgrid.th-retro .g .cel.last,.dgrid.th-retro .g .lvt,.dgrid.th-retro .g .tmk{stroke:#ffd633}
+.dgrid.th-digital .g.warn .cel.on,.dgrid.th-retro .g.warn .cel.on,.dgrid.th-abendrot .g.warn .cel.on{stroke:var(--red)}
+.dgrid.stg{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));grid-template-rows:none;grid-auto-rows:auto;gap:8px;aspect-ratio:auto;height:auto;width:100%;border:0;padding:0;margin:4px 0 8px;background:none}
+.stp{background:none;border:1px solid var(--line2);border-radius:14px;padding:6px 4px 7px;color:var(--tx2);font:inherit;display:block;min-width:0}
+.stp.on{border-color:var(--tx);color:var(--tx)}
+.dgrid.stg .dc{display:flex;width:100%;height:84px}
+.stp em{display:block;font-style:normal;font-size:12px;margin-top:5px;text-align:center}

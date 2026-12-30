@@ -1,3 +1,6 @@
+MotorWerk 3.7 (nur Google Play, 103007)
+- Sieben neue Anzeigearten: schraeg, faecher, treppe, punkte, hud, fuell, skala (Auto-Zeichner und App); Stilauswahl mit Live-Vorschaubildern im gewählten Aussehen
+
 MotorWerk 3.6 (nur Google Play, 103006)
 - Quer-Seite: Wert des Leuchtbands (Platz 0) steht immer groß in der Mitte, eigener Platz dafür entfällt; Plätze 1–5 = Zeile unten (alter großer Wert, q 1, rückt nach unten links)
 - Liste im Dashboard: eigenes Schieben; schräges Ziehen, kurzes Halten oder Verlassen der Liste startet das Ziehen (vorher hat der Browser steile Züge als Scrollen geschluckt)
