@@ -67,7 +67,7 @@ function placePage(pg) {
 // passt ein Feld (x, y, w, h) auf die Seite, ohne eine andere Anzeige zu überdecken?
 const fits = (pg, x, y, w, h, skip) => x >= 0 && y >= 0 && w >= 1 && h >= 1 && x + w <= COLS && y + h <= ROWS && !pg.tiles.some(t => t !== skip && x < t.x + t.w && t.x < x + w && y < t.y + t.h && t.y < y + h);
 const freeCell = (pg, w, h) => { for (let y = 0; y <= ROWS - h; y++) for (let x = 0; x <= COLS - w; x++) if (fits(pg, x, y, w, h)) return [x, y]; return null; };
-const THEMES = [['klar', 'Werk klar'], ['cockpit', 'Cockpit'], ['karten', 'Karten'], ['digital', 'Digital']];
+const THEMES = [['klar', 'Werk klar'], ['cockpit', 'Cockpit'], ['karten', 'Karten'], ['digital', 'Digital'], ['retro', 'Retro']];
 // leere Seiten verschwinden, außer der, die gerade gefüllt wird
 function prunePages() {
   const keep = PG()[holdPg];
@@ -388,7 +388,7 @@ function tileSheet(i) {
   openSheet(p.n, h);
 }
 /* ---------- Dashboard für Android Auto: Raster 4 × 2, Anzeigen ziehen, schieben, größer ziehen ---------- */
-let dashOpen = false, dSel = -1;
+let dashOpen = false, dSel = -1, dThOpen = false;
 const carAspect = () => { const a = N && N.carAspect ? +N.carAspect() : 0; return a > 1.2 && a < 4 ? a : 1.93; };
 // eine Seite als Raster; cls 'pv' = Vorschau in Live, 'ed' = bearbeitbar
 function pageGrid(pg, pi, cls) {
@@ -421,7 +421,7 @@ function renderDash() {
   const sizes = [[1, 1], [2, 1], [1, 2], [2, 2], [4, 1], [4, 2]];
   let h = `<div class="d-tray"><div class="d-h">Anzeigen</div><div class="d-list" id="dTray">` +
     rows.map(p => `<div class="d-chip${used.has(p.id) ? ' used' : ''}${known && p.sup === false ? ' off' : ''}" data-add="${p.id}"><i data-drag="new">⠿</i><span>${esc(p.k || p.n)}</span></div>`).join('') + '</div></div>';
-  h += `<div class="d-main"><div class="d-top"><b>Seite ${curPg + 1} <small>von ${PG().length}</small></b><div class="d-th">${THEMES.map(x => `<button class="${cfg.auto.theme === x[0] ? 'on' : ''}" data-dact="th" data-dth="${x[0]}">${x[1]}</button>`).join('')}</div><button class="btn solid" data-dact="done">Fertig</button></div>` +
+  h += `<div class="d-main"><div class="d-top"><b>Seite ${curPg + 1} <small>von ${PG().length}</small></b><button class="chip d-thb" data-dact="thmenu">Stil: ${Object.fromEntries(THEMES)[cfg.auto.theme] || 'Werk klar'} ▾</button>${dThOpen ? `<div class="d-thm">${THEMES.map(x => `<button class="${cfg.auto.theme === x[0] ? 'on' : ''}" data-dact="th" data-dth="${x[0]}">${x[1]}</button>`).join('')}</div>` : ''}<button class="btn solid" data-dact="done">Fertig</button></div>` +
     `<div class="d-stage" id="dStage">${pageGrid(pg, curPg, 'ed')}</div>` +
     `<div class="d-pages" id="dPages">` + PG().map((q, k) => `<div class="d-pg${k === curPg ? ' on' : ''}" data-dpg="${k}" data-drag="page"><em>${k + 1}</em>${q.tiles.map(x => `<u style="grid-column:${x.x + 1}/span ${x.w};grid-row:${x.y + 1}/span ${x.h}"></u>`).join('')}</div>`).join('') +
     `<button class="d-add" data-dact="addPage">+</button>${PG().length > 1 ? '<button class="d-del" data-dact="delPage">Seite löschen</button>' : ''}</div></div>`;
@@ -519,7 +519,8 @@ function dashAdd(id, at) {
     const pg = PG()[curPg], t = pg.tiles[dSel], a = b.dataset.dact;
     if (b.dataset.dsz && t) { const [w, h] = b.dataset.dsz.split(',').map(Number); let x = Math.min(t.x, COLS - w), y = Math.min(t.y, ROWS - h); if (!fits(pg, x, y, w, h, t)) { const sv = pg.tiles.splice(dSel, 1)[0], f = freeCell(pg, w, h); pg.tiles.splice(dSel, 0, sv); if (!f) return toast('Dafür ist auf der Seite kein Platz frei'); [x, y] = f; } Object.assign(t, {x, y, w, h}); saveCfg(); return renderDash(); }
     if (a === 'done') return closeDash();
-    if (a === 'th') { cfg.auto.theme = b.dataset.dth; saveCfg(); return renderDash(); }
+    if (a === 'thmenu') { dThOpen = !dThOpen; return renderDash(); }
+    if (a === 'th') { cfg.auto.theme = b.dataset.dth; dThOpen = false; saveCfg(); return renderDash(); }
     if (a === 'addPage') { if (PG().length >= 12) return toast('Mehr als zwölf Seiten gehen nicht'); PG().push({tiles: [], layout: 'raster'}); curPg = holdPg = PG().length - 1; dSel = -1; saveCfg(); return renderDash(); }
     if (a === 'delPage') { PG().splice(curPg, 1); curPg = Math.max(0, curPg - 1); holdPg = curPg; dSel = -1; saveCfg(); return renderDash(); }
     if (a === 'remove' && t) { pg.tiles.splice(dSel, 1); dSel = -1; saveCfg(); return renderDash(); }
@@ -1130,7 +1131,7 @@ function renderSettings() {
   h += '<div class="sec-t">Android Auto</div>';
   const pgs = autoPages(), pgChips = (k, cur) => '<div class="chips">' + [0, ...Array.from({length: pgs}, (_, i) => i + 1)].map(n => `<button class="chip ${cur === n ? 'on' : ''}" data-${k}="${n}">${n ? n : 'Aus'}</button>`).join('') + '</div>';
   h += row('Anzeigen im Auto', PG().reduce((n, x) => n + x.tiles.length, 0) + ' Anzeigen auf ' + pgs + (pgs === 1 ? ' Seite' : ' Seiten') + ', jede Seite frei zusammengestellt', '<button class="btn" data-act="autoEdit">Einrichten</button>');
-  h += '<div class="set col"><div class="l">Aussehen im Auto<small>Werk klar: ruhig und dünn. Cockpit: Rundinstrumente mit Tiefe. Karten: große Zahlen auf Kacheln. Digital: alles in kühlem Weiß mit rotem Marker</small></div><div class="chips">' + THEMES.map(n => `<button class="chip ${cfg.auto.theme === n[0] ? 'on' : ''}" data-ath="${n[0]}">${n[1]}</button>`).join('') + '</div></div>';
+  h += '<div class="set col"><div class="l">Aussehen im Auto<small>Werk klar: ruhig und dünn. Cockpit: Rundinstrumente mit Tiefe. Karten: große Zahlen auf Kacheln. Digital: alles in kühlem Weiß mit rotem Marker. Retro: rote Leuchtbalken, gelbe Ziffern</small></div><div class="chips">' + THEMES.map(n => `<button class="chip ${cfg.auto.theme === n[0] ? 'on' : ''}" data-ath="${n[0]}">${n[1]}</button>`).join('') + '</div></div>';
   h += '<div class="set col"><div class="l">Tipp auf eine Anzeige im Auto<small>Groß zeigen: die Anzeige füllt den Bildschirm, ein zweiter Tipp führt zurück. Blättern geht dann per Wischen oder über den Pfeil</small></div><div class="chips">' + [['zoom', 'Groß zeigen'], ['seite', 'Weiterblättern']].map(n => `<button class="chip ${cfg.auto.tap === n[0] ? 'on' : ''}" data-atap="${n[0]}">${n[1]}</button>`).join('') + '</div></div>';
   h += row('Leuchtband zur Drehzahl', 'Lichtleiste oben im Autobild: beginnt bei gut einem Drittel der Schaltdrehzahl, ist bei der Schaltdrehzahl voll und blinkt darüber', sw('aBand', cfg.auto.band));
   h += '<div class="set col"><div class="l">Seite im Stand<small>Wechselt von selbst dorthin, sobald das Auto steht – zum Beispiel zu den Temperaturen</small></div>' + pgChips('sp', cfg.auto.standPage) + '</div>';
@@ -1266,7 +1267,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. ' + (U ? 'Neue Versionen findet MotorWerk bei jedem Öffnen selbst.' : 'Neue Versionen kommen über Google Play.')}
 ];
 const NEWS = [
-  {v: '3.3', art: 'car', t: 'Neuer Stil: Digital', p: 'Für Android Auto gibt es ein viertes Aussehen. Digital zeigt alle Anzeigen einheitlich in kühlem Weiß auf Schwarz, mit feinen Linien und einem roten Marker am aktuellen Wert. Warnungen bleiben rot. Du wählst es im Dashboard oben oder in den Einstellungen unter Android Auto.'},
+  {v: '3.3', art: 'car', t: 'Zwei neue Stile: Digital und Retro', p: 'Für Android Auto gibt es zwei weitere Aussehen. Digital zeigt alles einheitlich in kühlem Weiß auf Schwarz mit rotem Marker am Wert. Retro bringt rote Leuchtbalken und gelbe Ziffern. Im Dashboard wählst du den Stil jetzt über „Stil“ oben aus einer Liste, sonst in den Einstellungen unter Android Auto.'},
   {v: '3.2', art: 'car', t: 'Stil im Dashboard wählbar', p: 'Im Dashboard stehen die drei Stile jetzt nebeneinander zum Antippen: Werk klar, Cockpit, Karten. Außerdem blendet das Dashboard die Systemleisten aus, damit oben und an den Seiten nichts mehr über den Knöpfen liegt.'},
   {v: '3.1', art: 'gauges', t: 'Signale wieder lesbar', p: 'Im Reiter Signale unter Fahrzeug überdeckte die Signalkarte alles andere. Das ist behoben: Karte, Erklärung und Liste stehen wieder untereinander.'},
   {v: '3.1', art: 'car', t: 'Leuchtband besser sichtbar', p: 'Das Leuchtband im Auto war bei niedrigen Drehzahlen kaum zu sehen. Jetzt sind auch die dunklen Lichter erkennbar, und das Band beginnt schon bei gut einem Drittel der Schaltdrehzahl. Für sparsames Fahren gibt es die Schaltdrehzahl 1.500.'},

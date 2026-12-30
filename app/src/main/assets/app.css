@@ -435,3 +435,16 @@ body.dash-on{overflow:hidden}
 .dgrid.th-digital .g .ndl{stroke:#e0322f}
 .dgrid.th-digital .g.warn .sl.on:not(.fix),.dgrid.th-digital .g.warn .ndl{stroke:var(--red)}
 .d-th button{padding:7px 10px}
+
+.d-main{position:relative}
+.d-thm{position:absolute;right:0;top:44px;z-index:5;background:#0b0b0b;border:1px solid var(--line2);border-radius:16px;padding:6px;display:grid;grid-template-columns:1fr 1fr;gap:4px;min-width:250px}
+.d-thm button{background:none;border:0;color:var(--tx2);font:inherit;font-size:14px;padding:12px 14px;border-radius:11px;text-align:left;min-height:44px}
+.d-thm button.on{background:#fff;color:#000}
+.dgrid.th-retro .dc::before{content:"";position:absolute;inset:3px;border-radius:2px;background:#070202;border:1px solid #53160f}
+.dgrid.th-retro .g{--acc:#ff2b1c}
+.dgrid.th-retro .g .sl.on,.dgrid.th-retro .g .spark,.dgrid.th-retro .g .seg.on{stroke:#ff2b1c}
+.dgrid.th-retro .g .sl.fix{stroke:transparent}
+.dgrid.th-retro .g .blk.on{fill:#ff2b1c}
+.dgrid.th-retro .g .ndl{stroke:#ffd633}
+.dgrid.th-retro .g .val{fill:#ffd633;color:#ffd633;font-family:monospace;font-weight:700}
+.dgrid.th-retro .g.warn .sl.on:not(.fix),.dgrid.th-retro .g.warn .ndl{stroke:var(--red)}

@@ -24,7 +24,7 @@ public class Render {
         String mix = t("0D", "tacho", 0, 0, 2, 2) + "," + t("0C", "bogen", 2, 0, 1, 1) + "," + t("05", "ring", 3, 0, 1, 1) + "," + t("LD", "verlauf", 2, 1, 2, 1);
         String wide = t("0C", "block", 0, 0, 4, 1) + "," + t("05", "halb", 0, 1, 1, 1) + "," + t("5C", "saeule", 1, 1, 1, 1) + "," + t("KV", "zahl", 2, 1, 1, 1) + "," + t("04", "balken", 3, 1, 1, 1);
         String eight = t("0D", "bogen", 0, 0, 1, 1) + "," + t("0C", "segment", 1, 0, 1, 1) + "," + t("05", "zeiger", 2, 0, 1, 1) + "," + t("5C", "ring", 3, 0, 1, 1) + "," + t("LD", "zahl", 0, 1, 1, 1) + "," + t("KV", "verlauf", 1, 1, 1, 1) + "," + t("04", "block", 2, 1, 1, 1) + "," + t("42", "halb", 3, 1, 1, 1);
-        for (String th : new String[]{"klar", "cockpit", "karten", "digital", "bernstein", "retro", "renn"}) { shot("g_" + th + "_mix", th, mix); shot("g_" + th + "_breit", th, wide); shot("g_" + th + "_acht", th, eight); }
+        for (String th : new String[]{"klar", "cockpit", "karten", "digital", "bernstein", "retro", "renn", "polar", "terminal", "hell", "abendrot", "edel"}) { shot("g_" + th + "_mix", th, mix); shot("g_" + th + "_breit", th, wide); shot("g_" + th + "_acht", th, eight); }
         BAND = true; Hub.put("0C", 900); shot("band_leerlauf", "klar", mix); Hub.put("0C", 1900); shot("band_1900", "klar", mix); NIGHT = true; shot("band_nacht", "klar", mix); NIGHT = false; Hub.put("0C", 2350); BAND = false;
         shot("hit", "klar", mix);
         NIGHT = true; shot("g_digital_nacht", "digital", mix); NIGHT = false; ZOOM = 1; shot("g_zoom", "cockpit", mix); ZOOM = -1;

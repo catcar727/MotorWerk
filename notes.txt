@@ -1,6 +1,7 @@
 MotorWerk 3.3 (nur Google Play, 103003)
 - Neues Aussehen für Android Auto: Digital (einfarbig kühles Weiß, roter Marker, flache Felder), wählbar im Dashboard und in den Einstellungen
-- Im Zeichner vorbereitet, aber noch nicht wählbar (nur Entwürfe für Chris): bernstein, retro, renn
+- Dazu Retro (rote Leuchtbalken, gelbe Ziffern); Stilwahl im Dashboard als Liste hinter dem Knopf „Stil“
+- Im Zeichner vorbereitet, aber noch nicht wählbar (nur Entwürfe für Chris): bernstein, renn, polar, terminal, hell, abendrot, edel
 
 MotorWerk 3.2 (nur Google Play, 103002)
 - Dashboard-Editor: Stil als drei Knöpfe statt Durchschalten; Ränder für Systemleisten auch seitlich (--sal, --sar) und oben; Systemleisten im Editor ausgeblendet
