@@ -55,7 +55,8 @@ public class DriveTest {
         assertEquals(0, Drive.shiftHint(2200, 40, 80, 3000));
         assertEquals(-1, Drive.shiftHint(1100, 85, 50, 3000));
         assertEquals(0, Drive.shiftHint(800, 20, 0, 3000));
-        assertEquals(0.0, Drive.bandFrac(1500, 3000), 0.001);
+        assertEquals(0.0, Drive.bandFrac(1000, 3000), 0.001);
+        assertEquals(0.5, Drive.bandFrac(2025, 3000), 0.001);
         assertEquals(1.0, Drive.bandFrac(3200, 3000), 0.001);
     }
 }

@@ -313,7 +313,7 @@ input[type=range]{width:100%;margin:14px 0 6px;accent-color:#fff;height:28px}
 .g .dot{fill:var(--tx)}
 .band{display:flex;align-items:center;gap:4px;margin:16px 0 2px;height:18px}
 .band[hidden]{display:none}
-.band i{flex:1;height:6px;border-radius:3px;background:var(--line)}
+.band i{flex:1;height:6px;border-radius:3px;background:var(--line2)}
 .band i.g{background:var(--ok)}.band i.a{background:var(--acc)}.band i.r{background:var(--red)}
 .band.over i{animation:blink .4s steps(2) infinite}
 @keyframes blink{50%{opacity:.15}}

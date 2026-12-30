@@ -201,11 +201,11 @@ public final class GaugeRenderer {
         float gap = 5 * dp, sw = (r - x0 - gap * (n - 1)) / n;
         int lit = (int) Math.round(frac * n);
         boolean over = frac >= 1, blinkOff = over && (System.currentTimeMillis() / 200) % 2 == 0;
-        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeWidth(7 * dp);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeWidth(9 * dp);
         for (int i = 0; i < n; i++) {
             int col = i < n * 0.5 ? OK : i < n * 0.8 ? acc : RED;
             if (over) col = RED;
-            p.setColor(i < lit && !blinkOff ? col : DIM);
+            p.setColor(i < lit && !blinkOff ? col : (nightNow ? 0xff2e3035 : 0xff3d4047));
             float sx = x0 + i * (sw + gap);
             c.drawLine(sx + 3.5f * dp, y, sx + sw - 3.5f * dp, y, p);
         }

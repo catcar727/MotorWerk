@@ -3,9 +3,9 @@ import de.hitzler.motorwerk.Hub; import de.hitzler.motorwerk.car.GaugeRenderer;
 import org.json.JSONObject; import java.awt.image.BufferedImage; import java.io.File; import javax.imageio.ImageIO;
 public class Render {
     static final int W = 1540, H = 720; static final Rect AREA = new Rect(150, 0, 1540, 720); static final float DP = 1.5f;
-    static boolean NIGHT = false; static int ZOOM = -1;
+    static boolean NIGHT = false, BAND = false; static int ZOOM = -1;
     static void shot(String name, String theme, String tiles) throws Exception {
-        JSONObject cfg = new JSONObject("{\"accent\":\"#e8b04b\",\"nightAccent\":\"#c8442f\",\"shift\":{\"on\":true,\"rpm\":3000},\"auto\":{\"theme\":\"" + theme + "\",\"pages\":[{\"tiles\":[" + tiles + "]}]}}");
+        JSONObject cfg = new JSONObject("{\"accent\":\"#e8b04b\",\"nightAccent\":\"#c8442f\",\"shift\":{\"on\":true,\"rpm\":3000},\"auto\":{\"band\":" + BAND + ",\"theme\":\"" + theme + "\",\"pages\":[{\"tiles\":[" + tiles + "]}]}}");
         BufferedImage b = new BufferedImage(W, H, BufferedImage.TYPE_INT_ARGB);
         java.awt.Graphics2D g0 = b.createGraphics(); g0.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON); g0.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         GaugeRenderer r = new GaugeRenderer(); r.zoom = ZOOM;
@@ -25,6 +25,7 @@ public class Render {
         String wide = t("0C", "block", 0, 0, 4, 1) + "," + t("05", "halb", 0, 1, 1, 1) + "," + t("5C", "saeule", 1, 1, 1, 1) + "," + t("KV", "zahl", 2, 1, 1, 1) + "," + t("04", "balken", 3, 1, 1, 1);
         String eight = t("0D", "bogen", 0, 0, 1, 1) + "," + t("0C", "segment", 1, 0, 1, 1) + "," + t("05", "zeiger", 2, 0, 1, 1) + "," + t("5C", "ring", 3, 0, 1, 1) + "," + t("LD", "zahl", 0, 1, 1, 1) + "," + t("KV", "verlauf", 1, 1, 1, 1) + "," + t("04", "block", 2, 1, 1, 1) + "," + t("42", "halb", 3, 1, 1, 1);
         for (String th : new String[]{"klar", "cockpit", "karten"}) { shot("g_" + th + "_mix", th, mix); shot("g_" + th + "_breit", th, wide); shot("g_" + th + "_acht", th, eight); }
+        BAND = true; Hub.put("0C", 900); shot("band_leerlauf", "klar", mix); Hub.put("0C", 1900); shot("band_1900", "klar", mix); NIGHT = true; shot("band_nacht", "klar", mix); NIGHT = false; Hub.put("0C", 2350); BAND = false;
         shot("hit", "klar", mix);
         ZOOM = 1; shot("g_zoom", "cockpit", mix); ZOOM = -1;
         NIGHT = true; shot("g_cockpit_nacht", "cockpit", mix); NIGHT = false;

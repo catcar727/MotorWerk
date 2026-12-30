@@ -81,10 +81,10 @@ public final class Drive {
         return 0;
     }
 
-    /** Anteil des Leuchtbands, der leuchtet (0..1); das Band beginnt bei 55 % der Schaltdrehzahl. */
+    /** Anteil des Leuchtbands, der leuchtet (0..1); das Band beginnt bei 35 % der Schaltdrehzahl. */
     public static double bandFrac(double rpm, double shiftRpm) {
         if (Double.isNaN(rpm)) return 0;
-        return Math.max(0, Math.min(1, (rpm - 0.55 * shiftRpm) / (0.45 * shiftRpm)));
+        return Math.max(0, Math.min(1, (rpm - 0.35 * shiftRpm) / (0.65 * shiftRpm)));
     }
 
     private Drive() {}

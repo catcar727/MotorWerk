@@ -1,3 +1,7 @@
+MotorWerk 3.1 (nur Google Play, 103001)
+- Fehler behoben: Im Reiter Signale überdeckte die Signalkarte alles (gleiche Kennung #map wie die Karte der Fahrt seit 1.7; jetzt #sigMap)
+- Leuchtband im Auto: unbeleuchtete Lichter sichtbar, Beginn bei 35 % statt 55 % der Schaltdrehzahl, Schaltdrehzahl 1.500 wählbar
+
 MotorWerk 3.0 (nur Google Play, 103000)
 - Dashboard für Android Auto: Raster 4 × 2 je Seite, jede Anzeige mit Platz und Größe (x, y, w, h in auto.pages[].tiles); Editor im Querformat (Ziehen aus der Liste, Verschieben, Tauschen, Größe ziehen, auf andere Seite ziehen, Seiten umsortieren)
 - Ältere Seiten ohne Platzangabe werden nach Anzahl aufgeteilt (Prefs.place in Java, placePage in JS – beide gleich halten)

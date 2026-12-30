@@ -228,7 +228,7 @@ function tone(m, p, f) {
   return `rgb(${c[0]},${c[1]},${c[2]})`;
 }
 const scaleNum = (p, v) => { const x = p.max >= 2000 ? v / 1000 : v; return Math.abs(x - Math.round(x)) < 1e-6 ? String(Math.round(x)) : de(x, 1); };
-const SHIFTS = [2000, 2500, 3000, 3500, 4000, 5000, 6000];
+const SHIFTS = [1500, 2000, 2500, 3000, 3500, 4000, 5000, 6000];
 function gaugeSvg(t, i) {
   const p = catById[t.id]; if (!p) return '';
   const lab = esc(p.k), unit = esc(p.u);
@@ -314,7 +314,7 @@ function renderGauges() {
 function updateBand() {
   const b = $('#band'), rpm = live['0C'], show = cfg.shift.on && tgt === 'phone' && rpm != null;
   b.hidden = !show; if (!show) return;
-  const sr = cfg.shift.rpm, frac = Math.max(0, Math.min(1, (rpm - .55 * sr) / (.45 * sr))), lit = Math.round(frac * 16);
+  const sr = cfg.shift.rpm, frac = Math.max(0, Math.min(1, (rpm - .35 * sr) / (.65 * sr))), lit = Math.round(frac * 16);
   const hint = rpm >= sr ? 1 : (rpm < 1250 && rpm > 400 && live['04'] > 70 && live['0D'] > 20 ? -1 : 0);
   b.className = 'band' + (frac >= 1 ? ' over' : '') + (hint > 0 ? ' up' : hint < 0 ? ' down' : '');
   b.querySelectorAll('i').forEach((e, k) => e.className = k < lit ? (frac >= 1 || k >= 13 ? 'r' : k >= 8 ? 'a' : 'g') : '');
@@ -1054,7 +1054,7 @@ function renderSig() {
   else if (sc.res) h += `<div class="big">${cnt.ok} Signale antworten</div><div class="big-s">Getestet ${ago(sc.time)}${sc.vin ? ' · ' + esc(sc.vin) : ''}</div><div class="live-foot"><button class="btn" id="scanGo" ${on ? '' : 'disabled'}>Erneut scannen</button></div>`;
   else h += `<div class="big">Signalkarte</div><div class="big-s">Der Scan fragt alle genormten Signale einzeln ab und zeigt, auf welche dein Auto wirklich antwortet. Dauert etwa eine Minute${on ? '.' : ' – dafür muss der Adapter verbunden sein.'}</div><div class="live-foot"><button class="btn solid" id="scanGo" ${on ? '' : 'disabled'}>Vollständiger Scan</button></div>`;
   if (sc.res || sc.run) {
-    h += '<div class="map" id="map">' + ids.map(id => `<i class="${res[id] ? res[id][0] : ''}${mapSel === id ? ' sel' : ''}" data-id="${id}"></i>`).join('') + '</div>';
+    h += '<div class="map" id="sigMap">' + ids.map(id => `<i class="${res[id] ? res[id][0] : ''}${mapSel === id ? ' sel' : ''}" data-id="${id}"></i>`).join('') + '</div>';
     h += `<div class="legend"><span><i style="background:var(--ok)"></i>antwortet ${cnt.ok}</span><span><i style="background:var(--line2)"></i>keine Antwort ${cnt.none}</span><span><i style="background:var(--red)"></i>Fehler ${cnt.err}</span></div>`;
     h += '<div class="map-info" id="mapInfo">' + mapInfo(mapSel, res, names) + '</div>';
     h += '<div class="chips row" id="sigF">' + [['ok', 'Antwortet'], ['all', 'Alle'], ['none', 'Keine Antwort']].map(f => `<button class="chip ${sigFilter === f[0] ? 'on' : ''}" data-f="${f[0]}">${f[1]}</button>`).join('') + '</div>';
@@ -1075,17 +1075,17 @@ function mapInfo(id, res, names) {
 function mapTouch(e) {
   const t = e.touches ? e.touches[0] : e;
   const el = document.elementFromPoint(t.clientX, t.clientY);
-  if (!el || !el.dataset || !el.dataset.id || !el.closest('#map')) return;
+  if (!el || !el.dataset || !el.dataset.id || !el.closest('#sigMap')) return;
   if (mapSel === el.dataset.id) return;
   mapSel = el.dataset.id;
-  $$('#map i').forEach(i => i.classList.toggle('sel', i === el));
+  $$('#sigMap i').forEach(i => i.classList.toggle('sel', i === el));
   const sc = J(() => N.scan(), {res: {}, names: {}});
   $('#mapInfo').innerHTML = mapInfo(mapSel, sc.res || {}, sc.names || {});
 }
-$('#carBody').addEventListener('touchstart', e => { if (e.target.closest('#map')) mapTouch(e); }, {passive: true});
-$('#carBody').addEventListener('touchmove', e => { if (e.target.closest('#map')) mapTouch(e); }, {passive: true});
+$('#carBody').addEventListener('touchstart', e => { if (e.target.closest('#sigMap')) mapTouch(e); }, {passive: true});
+$('#carBody').addEventListener('touchmove', e => { if (e.target.closest('#sigMap')) mapTouch(e); }, {passive: true});
 $('#carBody').addEventListener('click', e => {
-  if (e.target.closest('#map')) return mapTouch(e);
+  if (e.target.closest('#sigMap')) return mapTouch(e);
   const id = e.target.id;
   if (id === 'dtcRead') { N.command('dtc'); e.target.disabled = true; e.target.textContent = 'Lese …'; setTimeout(renderCar, 1800); setTimeout(renderCar, 4000); }
   if (id === 'dtcClear') openSheet('Fehlerspeicher löschen?', '<p>Das löscht alle gespeicherten Abgas-Fehlercodes und schaltet die Motorkontrollleuchte aus.</p><ul class="ds"><li>Die Ursache bleibt – der Code kommt wieder, wenn der Fehler noch besteht.</li><li>Die Bereitschaftsmonitore werden zurückgesetzt. Kurz vor der Abgasuntersuchung besser nicht löschen.</li><li>Motor aus, Zündung an.</li></ul><button class="btn solid wide" data-act="clearYes">Jetzt löschen</button>');
@@ -1132,7 +1132,7 @@ function renderSettings() {
   h += row('Anzeigen im Auto', PG().reduce((n, x) => n + x.tiles.length, 0) + ' Anzeigen auf ' + pgs + (pgs === 1 ? ' Seite' : ' Seiten') + ', jede Seite frei zusammengestellt', '<button class="btn" data-act="autoEdit">Einrichten</button>');
   h += '<div class="set col"><div class="l">Aussehen im Auto<small>Werk klar: ruhig und dünn. Cockpit: Rundinstrumente mit Tiefe. Karten: große Zahlen auf Kacheln</small></div><div class="chips">' + THEMES.map(n => `<button class="chip ${cfg.auto.theme === n[0] ? 'on' : ''}" data-ath="${n[0]}">${n[1]}</button>`).join('') + '</div></div>';
   h += '<div class="set col"><div class="l">Tipp auf eine Anzeige im Auto<small>Groß zeigen: die Anzeige füllt den Bildschirm, ein zweiter Tipp führt zurück. Blättern geht dann per Wischen oder über den Pfeil</small></div><div class="chips">' + [['zoom', 'Groß zeigen'], ['seite', 'Weiterblättern']].map(n => `<button class="chip ${cfg.auto.tap === n[0] ? 'on' : ''}" data-atap="${n[0]}">${n[1]}</button>`).join('') + '</div></div>';
-  h += row('Leuchtband zur Drehzahl', 'Lichtleiste oben im Autobild: füllt sich bis zur Schaltdrehzahl und blinkt darüber', sw('aBand', cfg.auto.band));
+  h += row('Leuchtband zur Drehzahl', 'Lichtleiste oben im Autobild: beginnt bei gut einem Drittel der Schaltdrehzahl, ist bei der Schaltdrehzahl voll und blinkt darüber', sw('aBand', cfg.auto.band));
   h += '<div class="set col"><div class="l">Seite im Stand<small>Wechselt von selbst dorthin, sobald das Auto steht – zum Beispiel zu den Temperaturen</small></div>' + pgChips('sp', cfg.auto.standPage) + '</div>';
   h += '<div class="set col"><div class="l">Seite bei Fahrt<small>Wechselt beim Losfahren dorthin – zum Beispiel zu Tempo und Drehzahl</small></div>' + pgChips('dp', cfg.auto.drivePage) + '</div>';
   h += row('MotorWerk im Auto einrichten', 'Warum die App im Auto fehlen kann und wie sie erscheint', '<button class="btn" data-act="aa">Anleitung</button>');
@@ -1266,6 +1266,8 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. ' + (U ? 'Neue Versionen findet MotorWerk bei jedem Öffnen selbst.' : 'Neue Versionen kommen über Google Play.')}
 ];
 const NEWS = [
+  {v: '3.1', art: 'gauges', t: 'Signale wieder lesbar', p: 'Im Reiter Signale unter Fahrzeug überdeckte die Signalkarte alles andere. Das ist behoben: Karte, Erklärung und Liste stehen wieder untereinander.'},
+  {v: '3.1', art: 'car', t: 'Leuchtband besser sichtbar', p: 'Das Leuchtband im Auto war bei niedrigen Drehzahlen kaum zu sehen. Jetzt sind auch die dunklen Lichter erkennbar, und das Band beginnt schon bei gut einem Drittel der Schaltdrehzahl. Für sparsames Fahren gibt es die Schaltdrehzahl 1.500.'},
   {v: '3.0', art: 'car', t: 'Dein Dashboard fürs Auto', p: 'Neu: ein Dashboard im Querformat, so breit wie das Autodisplay. Zieh Anzeigen aus der Liste ins Raster, schieb sie an ihren Platz und zieh sie größer oder kleiner – von einem Feld bis zur ganzen Seite. Live › Android Auto › Dashboard bearbeiten.'},
   {v: '3.0', art: 'gauges', t: 'Drei Aussehen', p: 'Werk klar, Cockpit mit Rundinstrumenten und Tiefe, oder Karten mit großen Zahlen. Umschalten im Dashboard oben oder in den Einstellungen unter Android Auto.'},
   {v: '3.0', art: 'car', t: 'Im Auto: Tippen und Wischen', p: 'Ein Tipp auf eine Anzeige zeigt sie groß, ein zweiter Tipp führt zurück. Geblättert wird per Wischen oder über den Pfeil oben. Wer lieber per Tipp blättert, stellt das in den Einstellungen um.'},
