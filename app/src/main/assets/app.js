@@ -18,6 +18,11 @@ let toastT;
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), 2600); }
 window.toast = toast;
 $$('.vlabel').forEach(e => e.textContent = VER);
+// Uhrzeit (UH) kommt als Minuten seit Mitternacht; bei Uhrzeit, Kilometerstand und Strecke gibt es keinen Balken
+const uhr = v => String(Math.floor(v / 60)).padStart(2, '0') + ':' + String(Math.floor(v % 60)).padStart(2, '0');
+const PLAIN = ['A6', 'TK', 'UH'];
+const defStyle = id => PLAIN.includes(id) ? 'ziffer' : id === 'ZH' || id[0] === 'X' ? 'zahl' : 'bogen';
+const vt = (p, v) => p.id === 'UH' ? uhr(v) : de(v, p.d);
 const de = (v, d) => v == null || isNaN(v) ? '–' : Number(v).toLocaleString('de-DE', {minimumFractionDigits: d || 0, maximumFractionDigits: d || 0});
 const dur = s => s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min' : Math.max(1, Math.round(s / 60)) + ' min';
 
@@ -255,8 +260,8 @@ function gaugeSvg(t, i) {
     for (let k = 0; k < n; k++) { const q = x0 + e * (k + .5); inner += cel(k, n, (e * .62).toFixed(2), `M${(q + sl).toFixed(2)} 12L${q.toFixed(2)} 38`); }
     inner += vl(W / 2, 74, 34, W * .8) + `<text class="lab" x="${W / 2}" y="89" font-size="6.4">${labU}</text>`;
   } else if (t.s === 'ziffer') {
-    const n = s7cells(p), w = s7w(n), sc = Math.min(.4, W * .8 / w), bn = cells = Math.max(14, Math.min(40, Math.round(18 * W / 100))), e = W * .82 / bn;
-    inner = `<text class="lab" x="${W / 2}" y="18" font-size="6.4">${labU}</text><text class="val" style="display:none"></text>` + s7g(n, `translate(${(W / 2 - w * sc / 2).toFixed(2)} ${(47 - 50 * sc).toFixed(2)}) scale(${sc.toFixed(3)}) `);
+    const n = s7cells(p), w = s7w(n), pl = PLAIN.includes(t.id), sc = Math.min(pl ? .5 : .4, W * .82 / w), bn = cells = pl ? 0 : Math.max(14, Math.min(40, Math.round(18 * W / 100))), e = W * .82 / bn;
+    inner = `<text class="lab" x="${W / 2}" y="18" font-size="6.4">${labU}</text><text class="val" style="display:none"></text>` + s7g(n, `translate(${(W / 2 - w * sc / 2).toFixed(2)} ${((pl ? 56 : 47) - 50 * sc).toFixed(2)}) scale(${sc.toFixed(3)}) `);
     for (let k = 0; k < bn; k++) inner += cel(k, bn, (e * .72).toFixed(2), `M${(W * .09 + e * (k + .5)).toFixed(2)} 76V87`);
   } else if (t.s === 'faecher') {
     cells = 26;
@@ -382,7 +387,7 @@ function updateGauges() {
     g.classList.toggle('na', !has);
     g.classList.toggle('warn', has && ((p.hi != null && v > p.hi) || (p.lo != null && v < p.lo)));
     const val = g.querySelector('.val');
-    const txt = has ? de(v, p.d) : '–';
+    const txt = has ? vt(p, v) : '–';
     if (val.textContent !== txt) {
       val.textContent = txt;
       if (g.dataset.s === 'bogen' || !g.dataset.s || g.dataset.s === 'ring' || g.dataset.s === 'segment') val.setAttribute('font-size', txt.length > 4 ? 18 : 23);
@@ -391,6 +396,7 @@ function updateGauges() {
       if (g.dataset.s === 'saeule') val.setAttribute('font-size', txt.length > 4 ? 16 : 22);
       if (g.dataset.s === 'block') val.setAttribute('font-size', txt.length > 4 ? 22 : 26);
     }
+    if (txt.length > 6 && !val.dataset.fs) val.setAttribute('font-size', Math.min(+val.getAttribute('font-size'), ({zahl: 84, block: 84, balken: 84, saeule: 52}[g.dataset.s] || 64) / (txt.length * .56)).toFixed(1));
     if (val.dataset.fs) val.setAttribute('font-size', Math.min(+val.dataset.fs, +val.dataset.fw / (txt.replace(/[.,]/g, '').length * .6 + (txt.match(/[.,]/g) || []).length * .3)).toFixed(1));
     s7set(g, p, v);
     if (g.dataset.n) { const n = +g.dataset.n, lt = has ? Math.round(frac * n) : 0; g.querySelectorAll('.cel').forEach(t => { t.classList.toggle('on', +t.dataset.k < lt); t.classList.toggle('last', +t.dataset.k === lt - 1); }); }
@@ -452,7 +458,7 @@ function tileSheet(i) {
   else h += '<div class="fb-l">Anzeige</div><div class="chips"><button class="chip" data-tm="0" data-i="' + i + '">Von der Seite nehmen</button></div>';
   if (t.id[0] === 'X') h += '<div class="fb-l">Spitzenwerte</div><div class="chips"><button class="chip" data-act="peakReset">Jetzt zurücksetzen</button></div><p class="hint">Spitzenwerte gelten für die laufende Fahrt und beginnen mit jeder neuen Fahrt von vorn.</p>';
   if (t.id === 'ZH') h += '<div class="fb-l">Messungen</div><div class="chips"><button class="chip" data-act="sprShow">Letzte Zeiten ansehen</button></div>';
-  h += `<p class="hint">Bereich der Anzeige: ${de(p.min, p.d)} bis ${de(p.max, p.d)} ${esc(p.u)}${p.hi != null ? ' · Warnung über ' + de(p.hi, p.d) : ''}${p.lo != null ? ' · Warnung unter ' + de(p.lo, p.d) : ''}</p>`;
+  if (!PLAIN.includes(t.id)) h += `<p class="hint">Bereich der Anzeige: ${de(p.min, p.d)} bis ${de(p.max, p.d)} ${esc(p.u)}${p.hi != null ? ' · Warnung über ' + de(p.hi, p.d) : ''}${p.lo != null ? ' · Warnung unter ' + de(p.lo, p.d) : ''}</p>`;
   openSheet(p.n, h); updateGauges();
 }
 /* ---------- Dashboard für Android Auto: Raster 4 × 2, Anzeigen ziehen, schieben, größer ziehen ---------- */
@@ -480,14 +486,15 @@ const delBtn = '<button class="d-x" data-dact="remove" aria-label="Löschen">' +
 // Siebensegment-Ziffern: Leersegmente (gh) und leuchtende (lt) als je ein Pfad, Höhe 100
 const S7 = {0: 63, 1: 6, 2: 91, 3: 79, 4: 102, 5: 109, 6: 125, 7: 7, 8: 127, 9: 111, '-': 64, '–': 64};
 const S7L = ['M12.9 5.75H37.1', 'M44.25 8.6V46.4', 'M44.25 53.6V91.4', 'M12.9 94.25H37.1', 'M5.75 53.6V91.4', 'M5.75 8.6V46.4', 'M12.9 50H37.1'];
-const s7txt = (p, v) => v == null ? '–' : Number(v).toFixed(p.d || 0).replace('.', ',');
-const s7cells = (p, tx) => Math.max(...[s7txt(p, p.max), s7txt(p, p.min), tx || ''].map(x => x.replace(',', '').length));
+const s7txt = (p, v) => v == null ? '–' : p.id === 'UH' ? uhr(v) : Number(v).toFixed(p.d || 0).replace('.', ',');
+const s7cells = (p, tx) => Math.max(...[s7txt(p, p.max), s7txt(p, p.min), tx || ''].map(x => x.replace(/[,:]/, '').length));
 const s7w = n => n * 68 - 8;
 function s7path(tx, n) {
-  const dg = tx.replace(',', ''), cm = tx.indexOf(','), lead = n - dg.length; let o = '';
+  const dg = tx.replace(/[,:]/, ''), cm = tx.indexOf(','), cl = tx.indexOf(':'), lead = n - dg.length; let o = '';
   for (let i = 0; i < n; i++) {
     const b = i < lead ? 0 : S7[dg[i - lead]] || 0;
     for (let k = 0; k < 7; k++) if (b >> k & 1) o += S7L[k].replace(/^M([\d.]+)/, (_, x) => 'M' + (+x + i * 68).toFixed(2)).replace(/H([\d.]+)/, (_, x) => 'H' + (+x + i * 68).toFixed(2));
+    if (cl > 0 && i - lead === cl - 1) o += `M${i * 68 + 53.2} 32h11.5M${i * 68 + 53.2} 68h11.5`;
     if (cm > 0 && i - lead === cm - 1) o += `M${i * 68 + 53.5} 94.25h11.5`;
   }
   return o;
@@ -529,7 +536,7 @@ function updateQuer() {
   $$('.dgrid.qr .q-s[data-qid]').forEach(el => {
     const p = catById[el.dataset.qid]; if (!p) return; const v = live[el.dataset.qid], has = v != null;
     const frac = has ? Math.max(0, Math.min(1, (v - p.min) / (p.max - p.min))) : 0;
-    const b = el.querySelector('.q-v'); if (b) { const tx = has ? de(v, p.d) : '–'; if (b.textContent !== tx) b.textContent = tx; }
+    const b = el.querySelector('.q-v'); if (b) { const tx = has ? vt(p, v) : '–'; if (b.textContent !== tx) b.textContent = tx; }
     el.classList.toggle('warn', has && ((p.hi != null && v > p.hi) || (p.lo != null && v < p.lo)));
     s7set(el, p, v);
     el.querySelectorAll('.q-band i').forEach(i => i.classList.toggle('on', has && +i.dataset.f <= frac));
@@ -590,7 +597,7 @@ const halve = (o, gx, gy) => {
   return null;
 };
 function dashAdd(id, at) {
-  const pg = PG()[curPg], def = id === 'ZH' || id[0] === 'X' ? 'zahl' : 'bogen';
+  const pg = PG()[curPg], def = defStyle(id);
   if (fest(pg.layout)) {
     const s = qSlots(pg), have = pg.tiles.find(q => q.id === id); let z = at ? at.qs : s.indexOf(null);
     if (have) { if (!at) return toast('Diese Anzeige ist schon auf der Seite'); const o = s[z]; if (o && o !== have) o.q = have.q; have.q = z; }
@@ -954,7 +961,7 @@ $('#sheet').addEventListener('change', e => {
   }
   const id = e.target.dataset.tile; if (!id) return;
   if (e.target.checked && tgt === 'auto' && TL().length >= 4) { e.target.checked = false; return toast('Höchstens vier Anzeigen pro Seite'); }
-  if (e.target.checked) TL().push({id, s: id === 'ZH' || id[0] === 'X' ? 'zahl' : 'bogen'}); else setTL(TL().filter(t => t.id !== id));
+  if (e.target.checked) TL().push({id, s: defStyle(id)}); else setTL(TL().filter(t => t.id !== id));
   saveCfg(); renderGauges();
 });
 
@@ -1492,6 +1499,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. ' + (U ? 'Neue Versionen findet MotorWerk bei jedem Öffnen selbst.' : 'Neue Versionen kommen über Google Play.')}
 ];
 const NEWS = [
+  {v: '3.9', art: 'car', t: 'Kilometerstand, Strecke und Uhrzeit', p: 'Drei weitere Anzeigen stehen jetzt weit oben in der Liste: der Kilometerstand aus dem Auto, die Strecke der laufenden Fahrt und die Uhrzeit. Auf der Ziffern-Seite passen sie gut in die Felder rechts. Der Kilometerstand erscheint nur, wenn dein Auto ihn sendet.'},
   {v: '3.8', art: 'car', t: 'Digitalanzeige wie in den Achtzigern', p: 'Neue Seitenart „Ziffern“ für Android Auto: große Siebensegment-Ziffern mit schwach sichtbaren Leersegmenten, ein Blockband über die ganze Breite und vier Felder für weitere Werte. Dazu passt das neue Aussehen „Leuchtgrün“. Die Ziffern gibt es auch als einzelne Anzeige, am Handy und im Auto.'},
   {v: '3.7', art: 'car', t: 'Sieben neue Anzeigearten', p: 'Leuchtband, Fächer, Treppe, Punktkreis, Klammern, Füllstand und Laufskala: Jede Anzeige kann jetzt eine von 18 Formen haben, am Handy und in Android Auto. Alle passen sich dem gewählten Aussehen an, zum Beispiel Digital, Retro oder Neon. Bei der Auswahl siehst du jede Form gleich als kleines Live-Bild.'},
   {v: '3.6', art: 'car', t: 'Leuchtband mit großem Wert', p: 'Auf Quer-Seiten steht der Wert des Leuchtbands jetzt automatisch groß in der Mitte darunter, egal ob Tempo, Drehzahl oder eine andere Anzeige. Der eigene Platz dafür entfällt, dafür hat die Zeile unten jetzt fünf Plätze. Was bisher auf dem großen Platz lag, steht nun unten links. Aus der Liste kannst du Anzeigen jetzt auch schräg nach unten ziehen.'},

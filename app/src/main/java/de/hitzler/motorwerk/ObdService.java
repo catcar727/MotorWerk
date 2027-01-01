@@ -391,6 +391,7 @@ public class ObdService extends Service {
             boolean active = (!Double.isNaN(rpm) && rpm > 300) || (!Double.isNaN(v) && v > 2);
             if (Hub.trip == null && autoTrip && active && !tripManualStop) { Hub.trip = new Trips.Live(Trips.dir(this), Hub.demo); Drive.resetPeaks(); }
             Drive.updatePeaks();
+            if (Hub.trip != null) Hub.put("TK", Hub.trip.dist);
             Long vt = Hub.ts.get("0D");
             if (vt != null && vt != lastSpeedTs) {
                 lastSpeedTs = vt;

@@ -38,6 +38,10 @@ public class Render {
         shot("p_quer_teil", "abendrot", t("0D", "bogen").replace("}", ",\"q\":1}") + "," + t("05", "bogen").replace("}", ",\"q\":4}") + "," + t("5C", "bogen").replace("}", ",\"q\":2}")); shot("p_quer_voll", "abendrot", t("0D", "bogen") + "," + t("0C", "bogen") + "," + t("05", "bogen") + "," + t("5C", "bogen") + "," + t("LD", "bogen") + "," + t("KV", "bogen")); shot("p_quer_band", "abendrot", t("0C", "bogen").replace("}", ",\"q\":0}"));
         String lc = t("0D", "bogen") + "," + t("0C", "bogen") + "," + t("05", "bogen") + "," + t("KV", "bogen") + "," + t("42", "bogen") + "," + t("LD", "bogen");
         LAY = "lcd"; for (String th : new String[]{"terminal", "klar", "retro", "digital"}) shot("l_" + th, th, lc); shot("l_rpm", "terminal", t("0C", "bogen") + "," + t("0D", "bogen"));
+        Hub.put("A6", 114597.3); Hub.put("TK", 19.9);
+        shot("l_km", "terminal", t("0D", "bogen") + "," + t("0C", "bogen") + "," + t("A6", "bogen") + "," + t("UH", "bogen") + "," + t("TK", "bogen") + "," + t("05", "bogen"));
+        LAY = "quer"; shot("l_kmq", "klar", t("0D", "bogen") + "," + t("A6", "bogen") + "," + t("UH", "bogen") + "," + t("TK", "bogen") + "," + t("05", "bogen") + "," + t("KV", "bogen"));
+        LAY = "raster"; shot("l_kmr", "terminal", t("A6", "ziffer", 0, 0, 2, 1) + "," + t("UH", "ziffer", 2, 0, 1, 1) + "," + t("TK", "ziffer", 3, 0, 1, 1) + "," + t("UH", "zahl", 0, 1, 2, 1) + "," + t("A6", "zahl", 2, 1, 1, 1) + "," + t("0C", "ziffer", 3, 1, 1, 1));
         LAY = "raster"; shot("l_tiles", "terminal", t("0C", "ziffer", 0, 0, 2, 1) + "," + t("05", "ziffer", 2, 0, 1, 1) + "," + t("LD", "ziffer", 3, 0, 1, 1) + "," + t("0D", "tacho", 0, 1, 1, 1) + "," + t("KV", "fuell", 1, 1, 1, 1) + "," + t("04", "schraeg", 2, 1, 2, 1));
         LAY = "raster"; shot("p_tafel", "cockpit", t("0D", "tacho", 1, 0, 2, 2) + "," + t("0C", "bogen", 0, 0, 1, 1) + "," + t("05", "ring", 0, 1, 1, 1) + "," + t("LD", "segment", 3, 0, 1, 1) + "," + t("5C", "ring", 3, 1, 1, 1));
         shot("g_alt3", "klar", t("0D", "bogen") + "," + t("0C", "tacho") + "," + t("05", "segment"));

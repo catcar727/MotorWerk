@@ -207,9 +207,10 @@ public final class GaugeRenderer {
     }
     /** So viele Ziffernfelder braucht der Wertebereich (Komma zählt nicht). */
     static int segCells(Pid pid, String v) {
-        int a = fmt(pid, pid.max).replace(",", "").length(), b = fmt(pid, pid.min).replace(",", "").length();
-        return Math.max(Math.max(a, b), v.replace(",", "").length());
+        int a = digitsOf(fmt(pid, pid.max)).length(), b = digitsOf(fmt(pid, pid.min)).length();
+        return Math.max(Math.max(a, b), digitsOf(v).length());
     }
+    private static String digitsOf(String v) { return v.replace(",", "").replace(":", ""); }
     /** Breite im Verhältnis zur Höhe. */
     static float segRatio(int cells) { return cells * 0.68f - 0.18f + 0.1f; }
 
@@ -217,12 +218,15 @@ public final class GaugeRenderer {
     private void seg(Canvas c, String v, int cells, float x, float top, float hh, int on, int ghost) {
         float dw = hh * 0.5f, pitch = hh * 0.68f, th = hh * 0.115f;
         p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(th);
-        String dig = v.replace(",", ""); int comma = v.indexOf(',');
+        String dig = digitsOf(v); int comma = v.indexOf(','), colon = v.indexOf(':');
         int lead = cells - dig.length();
         for (int i = 0; i < cells; i++) {
             int bits = i < lead ? 0 : segBits(dig.charAt(i - lead));
             float dx = x + i * pitch;
             for (int k = 0; k < 7; k++) { p.setColor((bits >> k & 1) == 1 ? on : ghost); segLine(c, k, dx, top, dw, hh, th); }
+            if (colon > 0 && i - lead == colon - 1) for (int k = 0; k < 2; k++) {
+                float cy = top + hh * (k == 0 ? 0.32f : 0.68f), cx = dx + dw + hh * 0.032f + (top + hh - cy) * 0.1f; p.setColor(on); c.drawLine(cx, cy, cx + th, cy, p);
+            }
             if (comma > 0 && i - lead == comma - 1) { p.setColor(on); float cy = top + hh - th / 2, cx = dx + dw + hh * 0.035f; c.drawLine(cx, cy, cx + th, cy, p); }
         }
         p.setStrokeCap(Paint.Cap.ROUND);
@@ -333,7 +337,7 @@ public final class GaugeRenderer {
             Prefs.Tile ti = row.get(i); Pid pi = Pids.get(ti.id); double vi = val(ti);
             float cw = (br - bl) / cnt, x = bl + cw * (i + 0.5f);
             text(c, pi.kurz + (pi.unit.isEmpty() ? "" : " · " + pi.unit), x, t + h * 0.865f, h * (cnt > 4 ? 0.036f : 0.042f), med, TX2);
-            text(c, fmt(pi, vi), x, t + h * 0.965f, h * 0.095f, valTf, warn(pi, vi) ? RED : Double.isNaN(vi) ? MU : TX);
+            text(c, fmt(pi, vi), x, t + h * 0.965f, fit(fmt(pi, vi), valTf, h * 0.095f, cw * 0.9f), valTf, warn(pi, vi) ? RED : Double.isNaN(vi) ? MU : TX);
             if (i > 0) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.2f * dp); p.setColor(LINE); c.drawLine(bl + cw * i, t + h * 0.83f, bl + cw * i, t + h * 0.97f, p); }
         }
         }
@@ -544,6 +548,7 @@ public final class GaugeRenderer {
 
     private static String fmt(Pid pid, double v) {
         if (Double.isNaN(v)) return "–";
+        if (pid.id.equals("UH")) return String.format(Locale.GERMANY, "%02d:%02d", (int) v / 60, (int) v % 60);
         return String.format(Locale.GERMANY, "%." + pid.digits + "f", v);
     }
 
@@ -852,7 +857,7 @@ public final class GaugeRenderer {
                 }
                 float tx = bx + sw * 1.5f + (x + w - bx - sw * 1.5f) * 0.56f;
                 text(c, pid.kurz, tx, cy - s * 0.2f, lab, med, TX2);
-                text(c, val, tx, cy + s * 0.1f, s * (val.length() >= 4 ? 0.24f : 0.32f), valTf, vcol);
+                text(c, val, tx, cy + s * 0.1f, fit(val, valTf, s * (val.length() >= 4 ? 0.24f : 0.32f), (x + w - tx) * 1.7f), valTf, vcol);
                 text(c, unitLine, tx, cy + s * 0.23f, small, reg, MU);
                 break;
             }
@@ -862,7 +867,7 @@ public final class GaugeRenderer {
                 float bw = w * 0.8f, bx = cx - bw / 2, gap = bw * 0.012f, each = (bw - gap * (n - 1)) / n;
                 float by = cy + s * 0.2f, bhh = Math.max(12 * dp, s * 0.11f);
                 text(c, pid.kurz, cx, cy - s * 0.3f, lab, med, TX2);
-                text(c, val, cx, cy + s * 0.06f, s * (val.length() >= 5 ? 0.3f : 0.36f), valTf, vcol);
+                text(c, val, cx, cy + s * 0.06f, fit(val, valTf, s * (val.length() >= 5 ? 0.3f : 0.36f), w * 0.84f), valTf, vcol);
                 int lit = has ? (int) Math.round(frac * n) : 0;
                 p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(each);
                 for (int i = 0; i < n; i++) {
@@ -925,7 +930,7 @@ public final class GaugeRenderer {
             case "balken": {
                 float bw = w * 0.76f, bx = cx - bw / 2;
                 text(c, pid.kurz, cx, cy - s * 0.27f, lab, med, TX2);
-                text(c, val, cx, cy + s * 0.07f, s * 0.32f, valTf, vcol);
+                text(c, val, cx, cy + s * 0.07f, fit(val, valTf, s * 0.32f, w * 0.84f), valTf, vcol);
                 float bsw = Math.max(5 * dp, s * 0.035f);
                 p.setStyle(Paint.Style.STROKE);
                 p.setStrokeWidth(bsw);
@@ -941,7 +946,7 @@ public final class GaugeRenderer {
             }
             case "zahl": {
                 text(c, pid.kurz, cx, cy - s * 0.25f, lab, med, TX2);
-                text(c, val, cx, cy + s * 0.14f, s * (val.length() >= 5 ? 0.34f : 0.42f), valTf, vcol);
+                text(c, val, cx, cy + s * 0.14f, fit(val, valTf, s * (val.length() >= 5 ? 0.34f : 0.42f), w * 0.84f), valTf, vcol);
                 text(c, unitLine, cx, cy + s * 0.3f, small, reg, MU);
                 if (tn && has && mark == 0) {
                     // kleiner Farbpunkt: zeigt auf einen Blick, in welchem Bereich der Wert liegt
@@ -970,12 +975,13 @@ public final class GaugeRenderer {
             case "ziffer": {
                 // Siebensegment-Ziffern mit Leersegmenten, darunter Leuchtblöcke
                 int n = segCells(pid, val), bn = Math.max(14, Math.min(40, Math.round(18 * w / h)));
-                float r = segRatio(n), hh = Math.min(h * 0.4f, w * 0.8f / r), bw = w * 0.82f, bx = cx - bw / 2, each = bw / bn;
+                boolean plain = Pids.plain(t.id); // Kilometerstand, Uhrzeit: nur Ziffern
+                float r = segRatio(n), hh = Math.min(h * (plain ? 0.5f : 0.4f), w * 0.82f / r), bw = w * 0.82f, bx = cx - bw / 2, each = bw / bn;
                 text(c, pid.kurz + (unitLine.isEmpty() ? "" : " · " + unitLine), cx, y + h * 0.18f, lab, med, TX2);
-                seg(c, val, n, cx - hh * r / 2, y + h * 0.47f - hh / 2, hh, vcol, ghost());
+                seg(c, val, n, cx - hh * r / 2, y + h * (plain ? 0.56f : 0.47f) - hh / 2, hh, vcol, ghost());
                 int lit = has ? (int) Math.round(frac * bn) : 0;
                 p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(each * 0.72f);
-                for (int i = 0; i < bn; i++) { float qx = bx + each * (i + 0.5f); p.setColor(cell(i, bn, lit, warn, mode, pid, acc)); c.drawLine(qx, y + h * 0.76f, qx, y + h * 0.87f, p); }
+                if (!plain) for (int i = 0; i < bn; i++) { float qx = bx + each * (i + 0.5f); p.setColor(cell(i, bn, lit, warn, mode, pid, acc)); c.drawLine(qx, y + h * 0.76f, qx, y + h * 0.87f, p); }
                 p.setStrokeCap(Paint.Cap.ROUND);
                 break;
             }

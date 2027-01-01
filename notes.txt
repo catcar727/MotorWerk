@@ -1,3 +1,6 @@
+MotorWerk 3.9 (nur Google Play, 103009)
+- Kilometerstand (A6, vom Audi bestätigt: 41A600117C75 = 114.597 km), Strecke der Fahrt (TK) und Uhrzeit (UH, Minuten seit Mitternacht) als Anzeigen; ohne Balken, weit oben in der Liste
+
 MotorWerk 3.8 (nur Google Play, 103008)
 - Seitenart „Ziffern“ (layout lcd): eigene Digitalanzeige im Stil der Achtziger, sechs feste Plätze wie Quer (0 groß, 1 Blockband, 2–5 Felder); Anzeigeart ziffer; Aussehen terminal als „Leuchtgrün“ wählbar
 

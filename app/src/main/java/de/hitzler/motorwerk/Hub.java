@@ -76,8 +76,15 @@ public final class Hub {
         }
     }
 
+    /** Uhrzeit des Handys als Minuten seit Mitternacht. */
+    public static double clock() {
+        java.util.Calendar k = java.util.Calendar.getInstance();
+        return k.get(java.util.Calendar.HOUR_OF_DAY) * 60 + k.get(java.util.Calendar.MINUTE);
+    }
+
     /** Wert, wenn frischer als maxAge ms, sonst NaN. */
     public static double get(String id, long maxAge) {
+        if (id.equals("UH")) return clock();
         Long t = ts.get(id);
         Double v = val.get(id);
         if (t == null || v == null || System.currentTimeMillis() - t > maxAge) return Double.NaN;
@@ -92,6 +99,7 @@ public final class Hub {
     public static long fresh(String id) {
         // Spitzenwerte (X…) und die 0–100-Zeit (ZH) bleiben stehen, bis sie zurückgesetzt werden
         if (id.length() == 2 && (id.charAt(0) == 'X' || id.equals("ZH"))) return Long.MAX_VALUE / 4;
+        if (id.equals("A6")) return 600000; // Kilometerstand ändert sich langsam
         return FAST.contains(id) ? 6000 : 45000;
     }
 

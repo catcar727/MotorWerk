@@ -27,6 +27,10 @@ public final class Pids {
         w("5C", "Öltemperatur", "Öl", "°C", 0, 150, 0, 1, d -> d[0] - 40.0, N, 135);
         w("42", "Bordspannung", "Spannung", "V", 10, 16, 1, 2, d -> ab(d) / 1000.0, 11.6, 15.3);
         a("2F", "Tankfüllstand", "Tank", "%", 0, 100, 0, 1, d -> d[0] * 100.0 / 255.0);
+        a("A6", "Kilometerstand", "km-Stand", "km", 0, 500000, 0, 4, d -> (d[0] * 16777216.0 + d[1] * 65536.0 + d[2] * 256.0 + d[3]) / 10.0);
+        a("TK", "Strecke dieser Fahrt", "Strecke", "km", 0, 999, 1, 0, null);
+        a("UH", "Uhrzeit", "Uhrzeit", "", 0, 1439, 0, 0, null); // Minuten seit Mitternacht
+        a("46", "Außentemperatur", "Außen", "°C", -30, 50, 0, 1, d -> d[0] - 40.0);
         a("KV", "Verbrauch", "Verbrauch", "l/100", 0, 30, 1, 0, null);
         a("KH", "Verbrauch pro Stunde", "Verbrauch", "l/h", 0, 40, 1, 0, null);
         a("LD", "Ladedruck", "Ladedruck", "bar", -1, 2, 2, 0, null);
@@ -38,7 +42,6 @@ public final class Pids {
         a("XL", "Höchster Ladedruck der Fahrt", "Max. Ladedruck", "bar", -1, 2, 2, 0, null);
         a("0B", "Saugrohrdruck", "Saugrohr", "kPa", 0, 255, 0, 1, d -> d[0]);
         a("0F", "Ansauglufttemperatur", "Ansaugluft", "°C", -20, 80, 0, 1, d -> d[0] - 40.0);
-        a("46", "Außentemperatur", "Außen", "°C", -30, 50, 0, 1, d -> d[0] - 40.0);
         a("10", "Luftmasse", "Luftmasse", "g/s", 0, 300, 1, 2, d -> ab(d) / 100.0);
         a("0E", "Zündwinkel", "Zündung", "°", -20, 60, 1, 1, d -> d[0] / 2.0 - 64.0);
         a("06", "Kurzzeit-Gemischkorrektur Bank 1", "STFT 1", "%", -30, 30, 1, 1, d -> (d[0] - 128) * 100.0 / 128.0);
@@ -81,8 +84,10 @@ public final class Pids {
         a("9D", "Kraftstoffrate Motor", "Kraftstoffrate", "g/s", 0, 30, 2, 2, d -> ab(d) / 50.0);
         a("9E", "Abgasmassenstrom", "Abgasstrom", "kg/h", 0, 800, 0, 2, d -> ab(d) / 5.0);
         a("A4", "Aktueller Gang", "Gang", "", 0, 10, 0, 2, d -> (d[1] >> 4) & 0x0f);
-        a("A6", "Kilometerstand", "km-Stand", "km", 0, 500000, 0, 4, d -> (d[0] * 16777216.0 + d[1] * 65536.0 + d[2] * 256.0 + d[3]) / 10.0);
     }
+
+    /** Reine Zahlen ohne sinnvollen Bereich: dort keinen Balken zeichnen. */
+    public static boolean plain(String id) { return id.equals("A6") || id.equals("TK") || id.equals("UH"); }
 
     public static Pid get(String id) { return MAP.get(id); }
     public static List<Pid> all() { return new ArrayList<>(MAP.values()); }

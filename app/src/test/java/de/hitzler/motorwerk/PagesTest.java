@@ -68,4 +68,11 @@ public class PagesTest {
         assertEquals("0C", s[0].id); assertEquals("0D", s[1].id); assertEquals("04", s[2].id);
         assertNull(s[3]); assertEquals("05", s[4].id); assertNull(s[5]);
     }
+
+    /** Kilometerstand aus einer echten Antwort des Autos (41A6 00117C75) und die Uhrzeit ohne Verbindung. */
+    @Test public void kilometerstand() {
+        assertEquals(114597.3, de.hitzler.motorwerk.obd.Pids.get("A6").dec.v(new int[]{0x00, 0x11, 0x7C, 0x75}), 0.001);
+        double u = Hub.get("UH", 1); assertTrue(u >= 0 && u < 1440);
+        assertTrue(de.hitzler.motorwerk.obd.Pids.get("UH").computed() && de.hitzler.motorwerk.obd.Pids.get("TK").computed());
+    }
 }
