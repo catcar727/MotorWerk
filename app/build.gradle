@@ -18,15 +18,19 @@ android {
         direkt { dimension 'kanal'; getIsDefault().set(true) }
         play { dimension 'kanal'; versionCode 100000 + parts[0].toInteger() * 1000 + parts[1].toInteger() }
     }
+    // Ohne MOTORWERK_KEYSTORE bleibt das AAB unsigniert, so wie es Play-Upload erwartet. Dort wird signiert.
+    def schluessel = System.getenv('MOTORWERK_KEYSTORE')
     signingConfigs {
         release {
-            storeFile file(System.getenv('MOTORWERK_KEYSTORE') ?: '../motorwerk.jks')
-            storePassword 'motorwerk'
-            keyAlias 'motorwerk'
-            keyPassword 'motorwerk'
+            if (schluessel) {
+                storeFile file(schluessel)
+                storePassword System.getenv('KS_PASS')
+                keyAlias 'motorwerk'
+                keyPassword System.getenv('KS_PASS')
+            }
         }
     }
-    buildTypes { release { signingConfig signingConfigs.release; minifyEnabled false } }
+    buildTypes { release { if (schluessel) signingConfig signingConfigs.release; minifyEnabled false } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     lint { abortOnError false; checkReleaseBuilds false }
     testOptions { unitTests { includeAndroidResources = true; all { jvmArgs '-Xmx1g' } } }
