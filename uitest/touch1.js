@@ -19,7 +19,7 @@ const { chromium } = require('playwright'); const path = require('path');
     await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []}); await p.waitForTimeout(250);
   };
   const box = async sel => p.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel);
-  const tiles = () => p.evaluate(() => PG()[curPg].tiles.map(t => t.id + (PG()[curPg].layout === 'quer' ? '#' + t.q : '@' + t.x + t.y + t.w + t.h)).sort().join(' '));
+  const tiles = () => p.evaluate(() => PG()[curPg].tiles.map(t => t.id + (fest(PG()[curPg].layout) ? '#' + t.q : '@' + t.x + t.y + t.w + t.h)).sort().join(' '));
   const drag = async (a, b2) => { const s = await box(a), e = Array.isArray(b2) ? b2 : await box(b2); await gesture(s[0], s[1], e[0], e[1]); };
   const hold = async (a, b2, name) => { const s = await box(a), e = await box(b2); await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: tp(...s)}); for (let k = 1; k <= 10; k++) { await cdp.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: tp(s[0] + (e[0] - s[0]) * k / 10, s[1] + (e[1] - s[1]) * k / 10)}); await p.waitForTimeout(16); } await p.waitForTimeout(250); await p.screenshot({path: path.join(__dirname, 'out', name + '.png')}); await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []}); await p.waitForTimeout(250); };
   let bad = 0; const eq = async (n, want) => { const g = await tiles(); if (g !== want) bad++; console.log(g === want ? 'ok  ' : 'FALSCH', n, '|', g, g === want ? '' : '| erwartet ' + want); };

@@ -104,10 +104,11 @@ public final class GaugeRenderer {
         float aw = right - left, ah = bottom - top;
         // Geometrie merken, damit ein Tipp der Anzeige darunter zugeordnet werden kann
         gl = left; gt = top; gw = aw / Prefs.COLS; gh = ah / Prefs.ROWS; lastTiles = tiles;
-        if (("mitte".equals(pg.layout) && tiles.size() >= 2) || ("quer".equals(pg.layout) && !tiles.isEmpty())) {
+        if (("mitte".equals(pg.layout) && tiles.size() >= 2) || (("quer".equals(pg.layout) || "lcd".equals(pg.layout)) && !tiles.isEmpty())) {
             // ganze Seite als ein Instrument
             lastTiles = null; zoom = -1;
-            if ("mitte".equals(pg.layout)) pageMitte(c, tiles, left, top, aw, ah, dp, acc, Prefs.shiftRpm(cfg));
+            if ("lcd".equals(pg.layout)) pageLcd(c, tiles, left, top, aw, ah, dp, acc, Prefs.shiftRpm(cfg));
+            else if ("mitte".equals(pg.layout)) pageMitte(c, tiles, left, top, aw, ah, dp, acc, Prefs.shiftRpm(cfg));
             else pageQuer(c, tiles, left, top, aw, ah, dp, acc, Prefs.shiftRpm(cfg));
             return;
         }
@@ -192,6 +193,100 @@ public final class GaugeRenderer {
         p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(1.2f * dp); p.setColor(LINE);
         c.drawLine(l + colW * 0.12f, t + h * 0.5f, l + colW * 0.88f, t + h * 0.5f, p);
         c.drawLine(l + w - colW * 0.88f, t + h * 0.5f, l + w - colW * 0.12f, t + h * 0.5f, p);
+        p.setStrokeCap(Paint.Cap.ROUND);
+    }
+
+    // ---------------------------------------------------------------- Siebensegment-Ziffern
+    /** Segmente a b c d e f g als Bits 0 bis 6. */
+    private static int segBits(char ch) {
+        switch (ch) {
+            case '0': return 0x3f; case '1': return 0x06; case '2': return 0x5b; case '3': return 0x4f; case '4': return 0x66;
+            case '5': return 0x6d; case '6': return 0x7d; case '7': return 0x07; case '8': return 0x7f; case '9': return 0x6f;
+            case '-': case '–': return 0x40; default: return 0;
+        }
+    }
+    /** So viele Ziffernfelder braucht der Wertebereich (Komma zählt nicht). */
+    static int segCells(Pid pid, String v) {
+        int a = fmt(pid, pid.max).replace(",", "").length(), b = fmt(pid, pid.min).replace(",", "").length();
+        return Math.max(Math.max(a, b), v.replace(",", "").length());
+    }
+    /** Breite im Verhältnis zur Höhe. */
+    static float segRatio(int cells) { return cells * 0.68f - 0.18f + 0.1f; }
+
+    /** Ziffern mit Leersegmenten: rechtsbündig in cells Feldern, x = linke Kante. */
+    private void seg(Canvas c, String v, int cells, float x, float top, float hh, int on, int ghost) {
+        float dw = hh * 0.5f, pitch = hh * 0.68f, th = hh * 0.115f;
+        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(th);
+        String dig = v.replace(",", ""); int comma = v.indexOf(',');
+        int lead = cells - dig.length();
+        for (int i = 0; i < cells; i++) {
+            int bits = i < lead ? 0 : segBits(dig.charAt(i - lead));
+            float dx = x + i * pitch;
+            for (int k = 0; k < 7; k++) { p.setColor((bits >> k & 1) == 1 ? on : ghost); segLine(c, k, dx, top, dw, hh, th); }
+            if (comma > 0 && i - lead == comma - 1) { p.setColor(on); float cy = top + hh - th / 2, cx = dx + dw + hh * 0.035f; c.drawLine(cx, cy, cx + th, cy, p); }
+        }
+        p.setStrokeCap(Paint.Cap.ROUND);
+    }
+    private void segLine(Canvas c, int k, float x, float top, float dw, float hh, float th) {
+        float g = th * 0.62f, l = x + th / 2, r = x + dw - th / 2, t = top + th / 2, b = top + hh - th / 2, m = top + hh / 2;
+        float x0, y0, x1, y1;
+        switch (k) {
+            case 0: x0 = l + g; x1 = r - g; y0 = y1 = t; break;
+            case 1: x0 = x1 = r; y0 = t + g * 0.4f; y1 = m - g * 0.5f; break;
+            case 2: x0 = x1 = r; y0 = m + g * 0.5f; y1 = b - g * 0.4f; break;
+            case 3: x0 = l + g; x1 = r - g; y0 = y1 = b; break;
+            case 4: x0 = x1 = l; y0 = m + g * 0.5f; y1 = b - g * 0.4f; break;
+            case 5: x0 = x1 = l; y0 = t + g * 0.4f; y1 = m - g * 0.5f; break;
+            default: x0 = l + g; x1 = r - g; y0 = y1 = m;
+        }
+        float bot = top + hh; // leicht nach rechts geneigt
+        c.drawLine(x0 + (bot - y0) * 0.1f, y0, x1 + (bot - y1) * 0.1f, y1, p);
+    }
+    private int ghost() { return mix(BG, TX, 0.11); }
+
+    /** Ziffern-Seite: Platz 0 groß links, Platz 1 als Blockband unten über die ganze Breite, Plätze 2–5 als Felder rechts. */
+    private void pageLcd(Canvas c, List<Prefs.Tile> tiles, float l, float t, float w, float h, float dp, int acc, double shiftRpm) {
+        int a = uni != 0 ? uni : acc;
+        Prefs.Tile[] s = Prefs.querSlots(tiles);
+        float bl = l + w * 0.03f, br = l + w * 0.97f;
+        for (int i = 0; i < 6; i++) {
+            if (i == 1 || s[i] == null) continue;
+            Pid pi = Pids.get(s[i].id); double v = val(s[i]); String txt = fmt(pi, v); int n = segCells(pi, txt);
+            int on = warn(pi, v) ? RED : Double.isNaN(v) ? MU : TX;
+            float px, py, pw, ph, maxH;
+            if (i == 0) { px = bl; py = t + h * 0.04f; pw = w * 0.57f; ph = h * 0.58f; maxH = h * 0.41f; }
+            else { int q = i - 2; pw = w * 0.172f; ph = h * 0.28f; px = br - pw * (2 - q % 2) - (q % 2 == 0 ? w * 0.011f : 0); py = t + h * (q < 2 ? 0.04f : 0.34f); maxH = h * 0.135f; }
+            p.setStyle(Paint.Style.FILL); p.setColor(mix(BG, TX, 0.045)); rr(c, px, py, px + pw, py + ph, 6 * dp);
+            float ls = i == 0 ? h * 0.05f : h * 0.04f;
+            String lb = pi.kurz + (pi.unit.isEmpty() ? "" : " · " + pi.unit);
+            text(c, lb, px + pw / 2, py + ls * 1.45f, fit(lb, med, ls, pw * 0.92f), med, TX2);
+            float r = segRatio(n), hh = Math.min(maxH, pw * 0.88f / r), room = ph - ls * 1.9f;
+            seg(c, txt, n, px + (pw - hh * r) / 2, py + ls * 1.9f + (room - hh) * 0.42f, hh, on, ghost());
+        }
+        if (s[1] == null) return;
+        Pid p1 = Pids.get(s[1].id); double v1 = val(s[1]), f1 = frac(p1, v1); String m1 = md(s[1], p1); boolean w1 = warn(p1, v1);
+        float y0 = t + h * 0.74f, y1 = t + h * 0.885f; int n = 42; float each = (br - bl) / n;
+        String txt = fmt(p1, v1); int cells = segCells(p1, txt); float hh = h * 0.07f;
+        // Beschriftung links, Zahl rechts über dem Band
+        p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.LEFT); p.setTypeface(med); p.setTextSize(h * 0.045f); p.setColor(TX2);
+        c.drawText(p1.kurz + (p1.unit.isEmpty() ? "" : " · " + p1.unit), bl, t + h * 0.713f, p); p.setTextAlign(Paint.Align.CENTER);
+        seg(c, txt, cells, br - hh * segRatio(cells), t + h * 0.65f, hh, w1 ? RED : Double.isNaN(v1) ? MU : TX, ghost());
+        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(each * 0.74f);
+        int lit = Double.isNaN(v1) ? 0 : (int) Math.round(f1 * n);
+        for (int i = 0; i < n; i++) {
+            double f = (i + 0.5) / n; boolean hot = !Double.isNaN(p1.warnHi) && p1.min + f * (p1.max - p1.min) > p1.warnHi;
+            p.setColor(i < lit ? (w1 || hot ? RED : mark != 0 && i == lit - 1 ? nt(mark) : nt(tc(m1, p1, f, a))) : hot ? mix(BG, RED, 0.28) : DIM);
+            float x = bl + each * (i + 0.5f); c.drawLine(x, y0, x, y1, p);
+        }
+        boolean k = p1.max >= 2000; double step = niceStep((p1.max - p1.min) / 8.0);
+        for (double tv = Math.ceil(p1.min / step - 1e-9) * step; tv <= p1.max + 1e-9; tv += step) {
+            float x = bl + (br - bl) * (float) ((tv - p1.min) / (p1.max - p1.min));
+            text(c, num(k ? tv / 1000 : tv), Math.max(bl + h * 0.015f, Math.min(br - h * 0.015f, x)), t + h * 0.95f, h * 0.045f, reg, MU);
+        }
+        if ("0C".equals(s[1].id) && shiftRpm > p1.min && shiftRpm < p1.max) {
+            float x = bl + (br - bl) * (float) ((shiftRpm - p1.min) / (p1.max - p1.min));
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3 * dp); p.setColor(TX); c.drawLine(x, y0 - h * 0.025f, x, y0 - h * 0.004f, p);
+        }
         p.setStrokeCap(Paint.Cap.ROUND);
     }
 
@@ -870,6 +965,18 @@ public final class GaugeRenderer {
                 p.setStrokeCap(Paint.Cap.ROUND);
                 text(c, val, cx, y + h * 0.745f, fit(val, valTf, Math.min(h * 0.38f, w * 0.38f), w * 0.8f), valTf, vcol);
                 text(c, pid.kurz + (unitLine.isEmpty() ? "" : " · " + unitLine), cx, y + h * 0.89f, lab, med, TX2);
+                break;
+            }
+            case "ziffer": {
+                // Siebensegment-Ziffern mit Leersegmenten, darunter Leuchtblöcke
+                int n = segCells(pid, val), bn = Math.max(14, Math.min(40, Math.round(18 * w / h)));
+                float r = segRatio(n), hh = Math.min(h * 0.4f, w * 0.8f / r), bw = w * 0.82f, bx = cx - bw / 2, each = bw / bn;
+                text(c, pid.kurz + (unitLine.isEmpty() ? "" : " · " + unitLine), cx, y + h * 0.18f, lab, med, TX2);
+                seg(c, val, n, cx - hh * r / 2, y + h * 0.47f - hh / 2, hh, vcol, ghost());
+                int lit = has ? (int) Math.round(frac * bn) : 0;
+                p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(each * 0.72f);
+                for (int i = 0; i < bn; i++) { float qx = bx + each * (i + 0.5f); p.setColor(cell(i, bn, lit, warn, mode, pid, acc)); c.drawLine(qx, y + h * 0.76f, qx, y + h * 0.87f, p); }
+                p.setStrokeCap(Paint.Cap.ROUND);
                 break;
             }
             case "faecher": {

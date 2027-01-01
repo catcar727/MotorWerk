@@ -25,7 +25,7 @@ const dur = s => s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 
 let cfg = J(() => N.cfg(), {tiles: [], accent: '#e8b04b', perPage: 4, alerts: true, autoDtc: true, autoTrip: true});
 let cat = [], catById = {}, st = {s: 0, msg: ''}, live = {};
 const STYLES = [['bogen', 'Bogen'], ['tacho', 'Tacho'], ['zeiger', 'Zeiger'], ['segment', 'Segment'], ['ring', 'Ring'], ['balken', 'Balken'], ['zahl', 'Zahl'], ['verlauf', 'Verlauf'], ['halb', 'Halbkreis'], ['saeule', 'Säule'], ['block', 'Blöcke'],
-  ['schraeg', 'Leuchtband'], ['faecher', 'Fächer'], ['treppe', 'Treppe'], ['punkte', 'Punktkreis'], ['hud', 'Klammern'], ['fuell', 'Füllstand'], ['skala', 'Laufskala']];
+  ['schraeg', 'Leuchtband'], ['faecher', 'Fächer'], ['treppe', 'Treppe'], ['punkte', 'Punktkreis'], ['hud', 'Klammern'], ['fuell', 'Füllstand'], ['skala', 'Laufskala'], ['ziffer', 'Ziffern']];
 const ROUND = ['bogen', 'tacho', 'zeiger', 'segment', 'ring', 'faecher', 'punkte', 'hud', 'fuell'];
 const TONES = [['auto', 'Automatisch'], ['akzent', 'Eine Farbe'], ['ampel', 'Grün–Gelb–Rot'], ['temp', 'Kalt–Heiß']];
 const NIGHTS = ['#c8442f', '#b9772a', '#5c8f66', '#4f7fa8', '#8a8a8a'];
@@ -69,7 +69,9 @@ function placePage(pg) {
 // passt ein Feld (x, y, w, h) auf die Seite, ohne eine andere Anzeige zu überdecken?
 const fits = (pg, x, y, w, h, skip) => x >= 0 && y >= 0 && w >= 1 && h >= 1 && x + w <= COLS && y + h <= ROWS && !pg.tiles.some(t => t !== skip && x < t.x + t.w && t.x < x + w && y < t.y + t.h && t.y < y + h);
 const freeCell = (pg, w, h) => { for (let y = 0; y <= ROWS - h; y++) for (let x = 0; x <= COLS - w; x++) if (fits(pg, x, y, w, h)) return [x, y]; return null; };
-const THEMES = [['klar', 'Werk klar'], ['cockpit', 'Cockpit'], ['karten', 'Karten'], ['digital', 'Digital'], ['retro', 'Retro'], ['abendrot', 'Neon']];
+const THEMES = [['klar', 'Werk klar'], ['cockpit', 'Cockpit'], ['karten', 'Karten'], ['digital', 'Digital'], ['retro', 'Retro'], ['abendrot', 'Neon'], ['terminal', 'Leuchtgrün']];
+// Seitenarten mit sechs festen Plätzen
+const fest = l => l === 'quer' || l === 'lcd';
 // leere Seiten verschwinden, außer der, die gerade gefüllt wird
 function prunePages() {
   const keep = PG()[holdPg];
@@ -244,7 +246,7 @@ function gaugeSvg(t, i) {
   const bar = (x0, y0, x1, y1, sw) => { let o = ''; for (let k = 0; k < 40; k++) o += `<path class="sl" data-f="${k / 40}" stroke-width="${sw}" style="--c:${tone(m, p, (k + .5) / 40)}" d="M${(x0 + (x1 - x0) * k / 40).toFixed(2)} ${(y0 + (y1 - y0) * k / 40).toFixed(2)}L${(x0 + (x1 - x0) * (k + 1.1) / 40).toFixed(2)} ${(y0 + (y1 - y0) * (k + 1.1) / 40).toFixed(2)}"/>`; return o; };
   let inner = '', W = 100, cells = 0;
   // Leuchtfelder: jedes ein Strich in seiner Farbe; breite Felder nutzen im Raster die ganze Breite
-  if (t.w && ['schraeg', 'treppe', 'skala'].includes(t.s)) W = Math.round(100 * Math.max(1, Math.min(4, carAspect() * t.w / 4 / (t.h / 2))));
+  if (t.w && ['schraeg', 'treppe', 'skala', 'ziffer'].includes(t.s)) W = Math.round(100 * Math.max(1, Math.min(4, carAspect() * t.w / 4 / (t.h / 2))));
   const cel = (k, n, sw, d, cap) => `<path class="cel${cap ? ' rnd' : ''}" data-k="${k}" stroke-width="${sw}" style="--c:${tone(m, p, (k + .5) / n)}" d="${d}"/>`;
   const vl = (x, y, fs, fw, cls) => `<text class="val${cls ? ' ' + cls : ''}" x="${x}" y="${y}" font-size="${fs}" data-fs="${fs}" data-fw="${fw}"></text>`;
   const labU = lab.toUpperCase() + (unit ? ' · ' + unit : '');
@@ -252,6 +254,10 @@ function gaugeSvg(t, i) {
     const n = cells = Math.max(20, Math.min(48, Math.round(24 * W / 100))), x0 = W * .07, sl = 11.7, e = (W * .86 - sl) / n;
     for (let k = 0; k < n; k++) { const q = x0 + e * (k + .5); inner += cel(k, n, (e * .62).toFixed(2), `M${(q + sl).toFixed(2)} 12L${q.toFixed(2)} 38`); }
     inner += vl(W / 2, 74, 34, W * .8) + `<text class="lab" x="${W / 2}" y="89" font-size="6.4">${labU}</text>`;
+  } else if (t.s === 'ziffer') {
+    const n = s7cells(p), w = s7w(n), sc = Math.min(.4, W * .8 / w), bn = cells = Math.max(14, Math.min(40, Math.round(18 * W / 100))), e = W * .82 / bn;
+    inner = `<text class="lab" x="${W / 2}" y="18" font-size="6.4">${labU}</text><text class="val" style="display:none"></text>` + s7g(n, `translate(${(W / 2 - w * sc / 2).toFixed(2)} ${(47 - 50 * sc).toFixed(2)}) scale(${sc.toFixed(3)}) `);
+    for (let k = 0; k < bn; k++) inner += cel(k, bn, (e * .72).toFixed(2), `M${(W * .09 + e * (k + .5)).toFixed(2)} 76V87`);
   } else if (t.s === 'faecher') {
     cells = 26;
     for (let k = 0; k < 26; k++) { const sw = 4.3 + 11.9 * k / 25, e = 270 / 26; inner += cel(k, 26, sw.toFixed(2), arcP(50, 52, 44.6 - sw / 2, 135 + k * e + 1.1, 135 + (k + 1) * e - 1.1)); }
@@ -386,6 +392,7 @@ function updateGauges() {
       if (g.dataset.s === 'block') val.setAttribute('font-size', txt.length > 4 ? 22 : 26);
     }
     if (val.dataset.fs) val.setAttribute('font-size', Math.min(+val.dataset.fs, +val.dataset.fw / (txt.replace(/[.,]/g, '').length * .6 + (txt.match(/[.,]/g) || []).length * .3)).toFixed(1));
+    s7set(g, p, v);
     if (g.dataset.n) { const n = +g.dataset.n, lt = has ? Math.round(frac * n) : 0; g.querySelectorAll('.cel').forEach(t => { t.classList.toggle('on', +t.dataset.k < lt); t.classList.toggle('last', +t.dataset.k === lt - 1); }); }
     const lv = g.querySelector('.lvl');
     if (lv) {
@@ -453,10 +460,12 @@ let dashOpen = false, dSel = -1, dThOpen = false;
 const carAspect = () => { const a = N && N.carAspect ? +N.carAspect() : 0; return a > 1.2 && a < 4 ? a : 1.93; };
 // eine Seite als Raster; cls 'pv' = Vorschau in Live, 'ed' = bearbeitbar
 // Seitenart „Quer“: Platz 0 als Leuchtband über die Breite und zugleich groß in der Mitte, Plätze 1–5 in der Zeile unten
+const LCDT = ['1/1/3/4', '3/1/4/6', '1/4/2/5', '1/5/2/6', '2/4/3/5', '2/5/3/6'];
+const LPLACE = ['Große Ziffern', 'Blockband unten', 'Feld rechts 1', 'Feld rechts 2', 'Feld rechts 3', 'Feld rechts 4'];
 const QPLACE = ['Leuchtband und großer Wert', 'Zeile unten 1', 'Zeile unten 2', 'Zeile unten 3', 'Zeile unten 4', 'Zeile unten 5'];
 function qColor(t, p, f) {
   const th = cfg.auto.theme;
-  if (th === 'digital') return '#e6ebf2'; if (th === 'retro') return '#ff2b1c';
+  if (th === 'digital') return '#e6ebf2'; if (th === 'terminal') return '#39e06a'; if (th === 'retro') return '#ff2b1c';
   RAMP = th === 'abendrot'; const c = tone(RAMP ? 'ampel' : toneMode(t, p), p, f); RAMP = false; return c;
 }
 // jede Anzeige einer Quer-Seite hat einen festen Platz t.q (0–5); fehlt er, rückt sie auf den ersten freien
@@ -468,7 +477,44 @@ function qSlots(pg) {
 }
 const BIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.9 12.5h9.2L17.5 7M10.2 10.8v5.4M13.8 10.8v5.4"/></svg>';
 const delBtn = '<button class="d-x" data-dact="remove" aria-label="Löschen">' + BIN + '</button>';
+// Siebensegment-Ziffern: Leersegmente (gh) und leuchtende (lt) als je ein Pfad, Höhe 100
+const S7 = {0: 63, 1: 6, 2: 91, 3: 79, 4: 102, 5: 109, 6: 125, 7: 7, 8: 127, 9: 111, '-': 64, '–': 64};
+const S7L = ['M12.9 5.75H37.1', 'M44.25 8.6V46.4', 'M44.25 53.6V91.4', 'M12.9 94.25H37.1', 'M5.75 53.6V91.4', 'M5.75 8.6V46.4', 'M12.9 50H37.1'];
+const s7txt = (p, v) => v == null ? '–' : Number(v).toFixed(p.d || 0).replace('.', ',');
+const s7cells = (p, tx) => Math.max(...[s7txt(p, p.max), s7txt(p, p.min), tx || ''].map(x => x.replace(',', '').length));
+const s7w = n => n * 68 - 8;
+function s7path(tx, n) {
+  const dg = tx.replace(',', ''), cm = tx.indexOf(','), lead = n - dg.length; let o = '';
+  for (let i = 0; i < n; i++) {
+    const b = i < lead ? 0 : S7[dg[i - lead]] || 0;
+    for (let k = 0; k < 7; k++) if (b >> k & 1) o += S7L[k].replace(/^M([\d.]+)/, (_, x) => 'M' + (+x + i * 68).toFixed(2)).replace(/H([\d.]+)/, (_, x) => 'H' + (+x + i * 68).toFixed(2));
+    if (cm > 0 && i - lead === cm - 1) o += `M${i * 68 + 53.5} 94.25h11.5`;
+  }
+  return o;
+}
+const s7g = (n, tf) => `<g class="s7" data-c="${n}" transform="${tf || ''}translate(10 0) skewX(-5.71)"><path class="gh" d="${s7path('8'.repeat(n), n)}"/><path class="lt"/></g>`;
+const s7svg = p => { const n = s7cells(p), w = s7w(n); return `<svg class="s7s" viewBox="0 0 ${w} 100" style="--r:${w / 100}">${s7g(n)}</svg>`; };
+function s7set(el, p, v) { const g = el.querySelector('.s7'); if (!g) return; const tx = s7txt(p, v); if (g.dataset.t !== tx) { g.dataset.t = tx; g.lastChild.setAttribute('d', s7path(tx, +g.dataset.c)); } }
+// Seitenart „Ziffern“: Platz 0 groß links, 1 als Blockband unten, 2–5 als Felder rechts
+function pageLcd(pg, pi, cls) {
+  const ed = cls === 'ed', T = qSlots(pg), P = i => T[i] && catById[T[i].id];
+  let h = `<div class="dgrid qr lc ${cls} th-${cfg.auto.theme}" data-pg="${pi}" style="aspect-ratio:${carAspect()}"><div class="q">`;
+  for (let i = 0; i < 6; i++) {
+    const p = P(i), ix = T[i] ? pg.tiles.indexOf(T[i]) : -1, sel = ed && ix >= 0 && ix === dSel; if (!p && !ed) continue;
+    const lb = p ? `<small>${esc(p.k || p.n)}${p.u ? ' · ' + esc(p.u) : ''}</small>` : '';
+    let inner = p ? lb + s7svg(p) : `<em>${i === 0 ? 'Große Ziffern' : i === 1 ? 'Blockband' : '+'}</em>`;
+    if (i === 1 && p) {
+      let b = '', sc = ''; const k = p.max >= 2000, st = niceStep((p.max - p.min) / 8);
+      for (let z = 0; z < 42; z++) { const f = (z + .5) / 42, hot = p.hi != null && p.min + f * (p.max - p.min) > p.hi; b += `<i data-f="${f}"${hot ? ' class="hot"' : ''} style="--c:${qColor(T[1], p, f)}"></i>`; }
+      for (let tv = Math.ceil(p.min / st - 1e-9) * st; tv <= p.max + 1e-9; tv += st) sc += `<span style="left:${(100 * (tv - p.min) / (p.max - p.min)).toFixed(1)}%">${scaleNum(p, tv)}</span>`;
+      inner = `<div class="lc-t">${lb}${s7svg(p)}</div><div class="q-band">${b}</div><div class="lc-sc">${sc}</div>`;
+    }
+    h += `<div class="q-s lc${i}${i > 1 ? ' lcf' : ''}${sel ? ' sel' : ''}${p ? '' : ' leer'}" data-qs="${i}"${p ? ` data-qid="${T[i].id}" data-i="${ix}"` : ''}>${inner}${sel ? delBtn : ''}</div>`;
+  }
+  return h + '</div></div>';
+}
 function pageQuer(pg, pi, cls) {
+  if (pg.layout === 'lcd') return pageLcd(pg, pi, cls);
   const ed = cls === 'ed', T = qSlots(pg), P = i => T[i] && catById[T[i].id];
   const sl = (i, inner) => `<div class="q-s q${Math.min(i, 1)}${ed && T[i] && pg.tiles.indexOf(T[i]) === dSel ? ' sel' : ''}${T[i] ? '' : ' leer'}" data-qs="${i}"${T[i] ? ` data-qid="${T[i].id}" data-i="${pg.tiles.indexOf(T[i])}"` : ''}>${inner}${ed && T[i] && pg.tiles.indexOf(T[i]) === dSel ? delBtn : ''}</div>`;
   let band = ''; const p0 = P(0);
@@ -485,11 +531,12 @@ function updateQuer() {
     const frac = has ? Math.max(0, Math.min(1, (v - p.min) / (p.max - p.min))) : 0;
     const b = el.querySelector('.q-v'); if (b) { const tx = has ? de(v, p.d) : '–'; if (b.textContent !== tx) b.textContent = tx; }
     el.classList.toggle('warn', has && ((p.hi != null && v > p.hi) || (p.lo != null && v < p.lo)));
+    s7set(el, p, v);
     el.querySelectorAll('.q-band i').forEach(i => i.classList.toggle('on', has && +i.dataset.f <= frac));
   });
 }
 function pageGrid(pg, pi, cls) {
-  if (pg.layout === 'quer') return pageQuer(pg, pi, cls);
+  if (fest(pg.layout)) return pageQuer(pg, pi, cls);
   let h = `<div class="dgrid ${cls} th-${cfg.auto.theme}" data-pg="${pi}" style="aspect-ratio:${carAspect()}">`;
   if (cls === 'ed') for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) h += `<i class="dbg" style="grid-column:${x + 1};grid-row:${y + 1}"></i>`;
   RAMP = cfg.auto.theme === 'abendrot';
@@ -518,16 +565,16 @@ function renderDash() {
   const rows = cat.slice().sort((a, b) => ((b.sup === true) - (a.sup === true)));
   const sc = $('#dTray') ? $('#dTray').scrollTop : 0;
   const t = pg.tiles[dSel], c = t && catById[t.id], sty = Object.fromEntries(STYLES);
-  const sizes = [[1, 1], [2, 1], [1, 2], [2, 2], [4, 1], [4, 2]], qr = pg.layout === 'quer';
-  const lay = `<div class="d-l">Seitenart</div><div class="d-sz"><button class="chip${qr ? '' : ' on'}" data-dact="lay" data-lay="raster">Raster</button><button class="chip${qr ? ' on' : ''}" data-dact="lay" data-lay="quer">Quer</button></div>`;
+  const sizes = [[1, 1], [2, 1], [1, 2], [2, 2], [4, 1], [4, 2]], qr = fest(pg.layout);
+  const lay = `<div class="d-l">Seitenart</div><div class="d-sz"><button class="chip${qr ? '' : ' on'}" data-dact="lay" data-lay="raster">Raster</button><button class="chip${pg.layout === 'quer' ? ' on' : ''}" data-dact="lay" data-lay="quer">Quer</button><button class="chip${pg.layout === 'lcd' ? ' on' : ''}" data-dact="lay" data-lay="lcd">Ziffern</button></div>`;
   let h = `<div class="d-tray"><div class="d-h">Anzeigen</div><div class="d-list" id="dTray">` +
     rows.map(p => `<div class="d-chip${used.has(p.id) ? ' used' : ''}${known && p.sup === false ? ' off' : ''}" data-add="${p.id}" data-drag="new"><i>⠿</i><span>${esc(p.k || p.n)}</span></div>`).join('') + '</div></div>';
   h += `<div class="d-main"><div class="d-top"><b>Seite ${curPg + 1} <small>von ${PG().length}</small></b><button class="chip d-thb" data-dact="thmenu">Stil: ${Object.fromEntries(THEMES)[cfg.auto.theme] || 'Werk klar'} ▾</button>${dThOpen ? `<div class="d-thm">${THEMES.map(x => `<button class="${cfg.auto.theme === x[0] ? 'on' : ''}" data-dact="th" data-dth="${x[0]}">${x[1]}</button>`).join('')}</div>` : ''}<button class="btn solid" data-dact="done">Fertig</button></div>` +
     `<div class="d-stage" id="dStage">${pageGrid(pg, curPg, 'ed')}</div>` +
-    `<div class="d-pages" id="dPages">` + PG().map((q, k) => `<div class="d-pg${k === curPg ? ' on' : ''}${q.layout === 'quer' ? ' qr' : ''}" data-dpg="${k}" data-drag="page"><em>${k + 1}</em>${q.layout === 'quer' ? qSlots(q).map((x, z) => x ? `<u style="grid-area:${z === 0 ? '1/1/2/6' : '2/' + z + '/3/' + (z + 1)}"></u>` : '').join('') : q.tiles.map(x => `<u style="grid-column:${x.x + 1}/span ${x.w};grid-row:${x.y + 1}/span ${x.h}"></u>`).join('')}</div>`).join('') +
+    `<div class="d-pages" id="dPages">` + PG().map((q, k) => `<div class="d-pg${k === curPg ? ' on' : ''}${q.layout === 'quer' ? ' qr' : q.layout === 'lcd' ? ' lc' : ''}" data-dpg="${k}" data-drag="page"><em>${k + 1}</em>${fest(q.layout) ? qSlots(q).map((x, z) => x ? `<u style="grid-area:${q.layout === 'lcd' ? LCDT[z] : z === 0 ? '1/1/2/6' : '2/' + z + '/3/' + (z + 1)}"></u>` : '').join('') : q.tiles.map(x => `<u style="grid-column:${x.x + 1}/span ${x.w};grid-row:${x.y + 1}/span ${x.h}"></u>`).join('')}</div>`).join('') +
     `<button class="d-add" data-dact="addPage">+</button>${PG().length > 1 ? '<button class="d-del" data-dact="delPage">Seite löschen</button>' : ''}</div></div>`;
-  if (qr) h += '<div class="d-side">' + (t && c ? `<div class="d-h">${esc(c.k || c.n)}</div><div class="d-l">${QPLACE[t.q] || ''}</div><p>Ziehen: auf einen anderen Platz, auf eine Seite unten oder in den Mülleimer.</p><button class="chip" data-dact="remove">Löschen</button>` :
-    '<div class="d-h">Seite Quer</div><p>Oben: Leuchtband, der Wert dazu steht automatisch groß darunter. Unten: bis zu fünf weitere Werte.</p><p>Anzeige von links auf den Platz ziehen. Ist er belegt, wird sie ersetzt.</p><p>Zum Löschen antippen oder herausziehen.</p>') + lay + '</div>';
+  if (qr) h += '<div class="d-side">' + (t && c ? `<div class="d-h">${esc(c.k || c.n)}</div><div class="d-l">${(pg.layout === 'lcd' ? LPLACE : QPLACE)[t.q] || ''}</div><p>Ziehen: auf einen anderen Platz, auf eine Seite unten oder in den Mülleimer.</p><button class="chip" data-dact="remove">Löschen</button>` :
+    (pg.layout === 'lcd' ? '<div class="d-h">Seite Ziffern</div><p>Große Ziffern links, ein Blockband unten, vier Felder rechts. Passt am besten zum Stil „Leuchtgrün“ oder „Retro“.</p><p>Anzeige von links auf den Platz ziehen. Zum Löschen antippen oder herausziehen.</p>' : '<div class="d-h">Seite Quer</div><p>Oben: Leuchtband, der Wert dazu steht automatisch groß darunter. Unten: bis zu fünf weitere Werte.</p><p>Anzeige von links auf den Platz ziehen. Ist er belegt, wird sie ersetzt.</p><p>Zum Löschen antippen oder herausziehen.</p>')) + lay + '</div>';
   else h += '<div class="d-side">' + (t && c ? `<div class="d-h">${esc(c.k || c.n)}</div><button class="chip" data-dact="style">${sty[t.s] || 'Bogen'} ›</button><div class="d-l">Größe</div><div class="d-sz">` +
     sizes.map(z => `<button class="chip${t.w === z[0] && t.h === z[1] ? ' on' : ''}" data-dsz="${z[0]},${z[1]}">${z[0] === 4 && z[1] === 2 ? 'Ganze Seite' : z[0] + ' × ' + z[1]}</button>`).join('') + '</div><button class="chip" data-dact="remove">Löschen</button>' :
     '<div class="d-h">So geht’s</div><p>Anzeige links antippen oder nach rechts ins Raster ziehen. Die Liste lässt sich nach oben und unten schieben.</p><p>Im Raster: antippen zum Auswählen, ziehen zum Verschieben, am Punkt größer ziehen.</p><p>Auf eine andere Seite: unten auf die Seite ziehen. Löschen: in den Mülleimer oder zurück in die Liste ziehen.</p>' + lay) + '</div>';
@@ -544,7 +591,7 @@ const halve = (o, gx, gy) => {
 };
 function dashAdd(id, at) {
   const pg = PG()[curPg], def = id === 'ZH' || id[0] === 'X' ? 'zahl' : 'bogen';
-  if (pg.layout === 'quer') {
+  if (fest(pg.layout)) {
     const s = qSlots(pg), have = pg.tiles.find(q => q.id === id); let z = at ? at.qs : s.indexOf(null);
     if (have) { if (!at) return toast('Diese Anzeige ist schon auf der Seite'); const o = s[z]; if (o && o !== have) o.q = have.q; have.q = z; }
     else {
@@ -579,7 +626,7 @@ function dashAdd(id, at) {
   // wohin würde die Bewegung führen?
   const plan = (cx, cy) => {
     const pg = PG()[curPg], [gx, gy, inside] = cellAt(cx, cy);
-    if (pg.layout === 'quer') {
+    if (fest(pg.layout)) {
       if (!inside) return null;
       // der Platz unter dem Finger, sonst der nächstgelegene
       let best = null, bd = 1e9;
@@ -613,7 +660,7 @@ function dashAdd(id, at) {
     d = {kind, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, t: e.timeStamp};
     if (kind === 'new') { d.id = hd.dataset.add; d.src = hd; }
     else if (kind === 'page') { d.pg = +hd.dataset.dpg; d.src = hd; }
-    else { d.src = dc || hd.parentElement; d.i = +d.src.dataset.i; d.quer = PG()[curPg].layout === 'quer'; const t = PG()[curPg].tiles[d.i], [gx, gy] = cellAt(e.clientX, e.clientY); d.ox = Math.max(0, Math.min(t.w - 1, gx - t.x)); d.oy = Math.max(0, Math.min(t.h - 1, gy - t.y)); }
+    else { d.src = dc || hd.parentElement; d.i = +d.src.dataset.i; d.quer = fest(PG()[curPg].layout); const t = PG()[curPg].tiles[d.i], [gx, gy] = cellAt(e.clientX, e.clientY); d.ox = Math.max(0, Math.min(t.w - 1, gx - t.x)); d.oy = Math.max(0, Math.min(t.h - 1, gy - t.y)); }
     e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) {}
   });
   el.addEventListener('pointermove', e => {
@@ -665,13 +712,13 @@ function dashAdd(id, at) {
     const over = document.elementFromPoint(q.x, q.y), thumb = over && over.closest('.d-pg');
     if (thumb && q.kind === 'move' && +thumb.dataset.dpg !== curPg) {
       const t = pg.tiles[q.i], dst = PG()[+thumb.dataset.dpg];
-      if (dst.layout === 'quer') {
+      if (fest(dst.layout)) {
         const z = qSlots(dst).indexOf(null);
         if (z < 0) return toast('Seite ' + (+thumb.dataset.dpg + 1) + ' ist voll');
         if (dst.tiles.some(o => o.id === t.id)) return toast('Diese Anzeige ist dort schon');
         pg.tiles.splice(q.i, 1); t.q = z; delete t.x; dst.tiles.push(t); placePage(dst); dSel = -1; saveCfg(); toast('Auf Seite ' + (+thumb.dataset.dpg + 1) + ' verschoben'); return renderDash();
       }
-      if (pg.layout === 'quer') { t.w = 1; t.h = 1; }
+      if (fest(pg.layout)) { t.w = 1; t.h = 1; }
       let f = freeCell(dst, t.w, t.h), w = t.w, h = t.h;
       if (!f) { f = freeCell(dst, 1, 1); w = h = 1; }
       if (!f) return toast('Seite ' + (+thumb.dataset.dpg + 1) + ' ist voll');
@@ -691,8 +738,8 @@ function dashAdd(id, at) {
     const b = e.target.closest('[data-dact],[data-dsz]'); if (!b) return;
     const pg = PG()[curPg], t = pg.tiles[dSel], a = b.dataset.dact;
     if (a === 'lay') {
-      if (b.dataset.lay === pg.layout || (b.dataset.lay === 'raster' && pg.layout !== 'quer')) return;
-      if (b.dataset.lay === 'quer' && pg.tiles.length > 6) return toast('Quer hat sechs Plätze. Nimm zuerst Anzeigen von der Seite');
+      if (b.dataset.lay === pg.layout || (b.dataset.lay === 'raster' && !fest(pg.layout))) return;
+      if (fest(b.dataset.lay) && pg.tiles.length > 6) return toast('Diese Seitenart hat sechs Plätze. Nimm zuerst Anzeigen von der Seite');
       pg.layout = b.dataset.lay; pg.tiles.forEach(q => { delete q.x; delete q.q; }); placePage(pg); dSel = -1; saveCfg(); return renderDash();
     }
     if (b.dataset.dsz && t) { const [w, h] = b.dataset.dsz.split(',').map(Number); let x = Math.min(t.x, COLS - w), y = Math.min(t.y, ROWS - h); if (!fits(pg, x, y, w, h, t)) { const sv = pg.tiles.splice(dSel, 1)[0], f = freeCell(pg, w, h); pg.tiles.splice(dSel, 0, sv); if (!f) return toast('Dafür ist auf der Seite kein Platz frei'); [x, y] = f; } Object.assign(t, {x, y, w, h}); saveCfg(); return renderDash(); }
@@ -720,7 +767,7 @@ function moveTile(fp, fi, tp, ti) {
   ti = Math.max(0, Math.min(ti, L.length));
   if (au && L.length >= 4 && ti > 3) ti = 3;
   L.splice(ti, 0, t);
-  if (au) for (let k = tp; k < P.length; k++) if (P[k].layout !== 'quer' && P[k].tiles.length > 4) { const o = P[k].tiles.pop(); if (k + 1 >= P.length) P.push({tiles: [], layout: 'raster'}); P[k + 1].tiles.unshift(o); }
+  if (au) for (let k = tp; k < P.length; k++) if (!fest(P[k].layout) && P[k].tiles.length > 4) { const o = P[k].tiles.pop(); if (k + 1 >= P.length) P.push({tiles: [], layout: 'raster'}); P[k + 1].tiles.unshift(o); }
   holdPg = -1; if (au) prunePages(); saveCfg(); renderGauges();
 }
 function movePage(from, to) {
@@ -1309,7 +1356,7 @@ function renderSettings() {
   h += '<div class="sec-t">Android Auto</div>';
   const pgs = autoPages(), pgChips = (k, cur) => '<div class="chips">' + [0, ...Array.from({length: pgs}, (_, i) => i + 1)].map(n => `<button class="chip ${cur === n ? 'on' : ''}" data-${k}="${n}">${n ? n : 'Aus'}</button>`).join('') + '</div>';
   h += row('Anzeigen im Auto', PG().reduce((n, x) => n + x.tiles.length, 0) + ' Anzeigen auf ' + pgs + (pgs === 1 ? ' Seite' : ' Seiten') + ', jede Seite frei zusammengestellt', '<button class="btn" data-act="autoEdit">Einrichten</button>');
-  h += '<div class="set col"><div class="l">Aussehen im Auto<small>Werk klar: ruhig und dünn. Cockpit: Rundinstrumente mit Tiefe. Karten: große Zahlen auf Kacheln. Digital: alles in kühlem Weiß mit rotem Marker. Retro: rote Leuchtbalken, gelbe Ziffern. Neon: Verlauf von Violett über Pink nach Orange</small></div><div class="chips">' + THEMES.map(n => `<button class="chip ${cfg.auto.theme === n[0] ? 'on' : ''}" data-ath="${n[0]}">${n[1]}</button>`).join('') + '</div></div>';
+  h += '<div class="set col"><div class="l">Aussehen im Auto<small>Werk klar: ruhig und dünn. Cockpit: Rundinstrumente mit Tiefe. Karten: große Zahlen auf Kacheln. Digital: alles in kühlem Weiß mit rotem Marker. Leuchtgrün: alles in Grün wie eine Digitalanzeige der Achtziger. Retro: rote Leuchtbalken, gelbe Ziffern. Neon: Verlauf von Violett über Pink nach Orange</small></div><div class="chips">' + THEMES.map(n => `<button class="chip ${cfg.auto.theme === n[0] ? 'on' : ''}" data-ath="${n[0]}">${n[1]}</button>`).join('') + '</div></div>';
   h += '<div class="set col"><div class="l">Tipp auf eine Anzeige im Auto<small>Groß zeigen: die Anzeige füllt den Bildschirm, ein zweiter Tipp führt zurück. Blättern geht dann per Wischen oder über den Pfeil</small></div><div class="chips">' + [['zoom', 'Groß zeigen'], ['seite', 'Weiterblättern']].map(n => `<button class="chip ${cfg.auto.tap === n[0] ? 'on' : ''}" data-atap="${n[0]}">${n[1]}</button>`).join('') + '</div></div>';
   h += row('Leuchtband zur Drehzahl', 'Lichtleiste oben im Autobild: beginnt bei gut einem Drittel der Schaltdrehzahl, ist bei der Schaltdrehzahl voll und blinkt darüber', sw('aBand', cfg.auto.band));
   h += '<div class="set col"><div class="l">Seite im Stand<small>Wechselt von selbst dorthin, sobald das Auto steht – zum Beispiel zu den Temperaturen</small></div>' + pgChips('sp', cfg.auto.standPage) + '</div>';
@@ -1445,6 +1492,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und die Einstellungen. ' + (U ? 'Neue Versionen findet MotorWerk bei jedem Öffnen selbst.' : 'Neue Versionen kommen über Google Play.')}
 ];
 const NEWS = [
+  {v: '3.8', art: 'car', t: 'Digitalanzeige wie in den Achtzigern', p: 'Neue Seitenart „Ziffern“ für Android Auto: große Siebensegment-Ziffern mit schwach sichtbaren Leersegmenten, ein Blockband über die ganze Breite und vier Felder für weitere Werte. Dazu passt das neue Aussehen „Leuchtgrün“. Die Ziffern gibt es auch als einzelne Anzeige, am Handy und im Auto.'},
   {v: '3.7', art: 'car', t: 'Sieben neue Anzeigearten', p: 'Leuchtband, Fächer, Treppe, Punktkreis, Klammern, Füllstand und Laufskala: Jede Anzeige kann jetzt eine von 18 Formen haben, am Handy und in Android Auto. Alle passen sich dem gewählten Aussehen an, zum Beispiel Digital, Retro oder Neon. Bei der Auswahl siehst du jede Form gleich als kleines Live-Bild.'},
   {v: '3.6', art: 'car', t: 'Leuchtband mit großem Wert', p: 'Auf Quer-Seiten steht der Wert des Leuchtbands jetzt automatisch groß in der Mitte darunter, egal ob Tempo, Drehzahl oder eine andere Anzeige. Der eigene Platz dafür entfällt, dafür hat die Zeile unten jetzt fünf Plätze. Was bisher auf dem großen Platz lag, steht nun unten links. Aus der Liste kannst du Anzeigen jetzt auch schräg nach unten ziehen.'},
   {v: '3.5', art: 'car', t: 'Einfach hinein- und herausziehen', p: 'Im Dashboard ziehst du Anzeigen jetzt auch auf Quer-Seiten direkt auf den gewünschten Platz und tauschst sie durch Ziehen. Ist im Raster ein Feld belegt, macht die große Anzeige Platz, eine kleine wird ersetzt. Zum Löschen antippen und auf das Mülleimer-Symbol tippen, oder die Anzeige in den schwebenden Mülleimer oder zurück in die Liste ziehen.'},

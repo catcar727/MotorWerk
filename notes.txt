@@ -1,3 +1,6 @@
+MotorWerk 3.8 (nur Google Play, 103008)
+- Seitenart „Ziffern“ (layout lcd): eigene Digitalanzeige im Stil der Achtziger, sechs feste Plätze wie Quer (0 groß, 1 Blockband, 2–5 Felder); Anzeigeart ziffer; Aussehen terminal als „Leuchtgrün“ wählbar
+
 MotorWerk 3.7 (nur Google Play, 103007)
 - Sieben neue Anzeigearten: schraeg, faecher, treppe, punkte, hud, fuell, skala (Auto-Zeichner und App); Stilauswahl mit Live-Vorschaubildern im gewählten Aussehen
 
