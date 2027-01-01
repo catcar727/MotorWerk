@@ -8,7 +8,7 @@ on:
     paths: ["app/**", "build.gradle", "version.txt", ".github/workflows/bauen.yml"]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   bauen:
@@ -32,3 +32,14 @@ jobs:
           name: motorwerk-aab-unsigniert
           path: app/build/outputs/bundle/playRelease/*.aab
           if-no-files-found: error
+      # Claude kann Artefakte nicht herunterladen, deshalb liegt das AAB zusätzlich im Zweig builds-play (nur der letzte Stand)
+      - name: AAB im Zweig builds-play ablegen
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir ablage; cp app/build/outputs/bundle/playRelease/*.aab ablage/motorwerk.aab; cp version.txt ablage/; cd ablage
+          sha256sum motorwerk.aab > motorwerk.aab.sha256
+          git init -q -b builds-play; git add -A
+          git -c user.name=github-actions -c user.email=actions@github.com commit -qm "$(cat version.txt) aus $GITHUB_SHA"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" builds-play
